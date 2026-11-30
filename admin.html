@@ -595,6 +595,14 @@
         .override-options label { font-size: 0.85rem; color: var(--ink-soft); display: grid; gap: 0.2rem; }
         .override-options select { padding: 0.45rem 0.5rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 0.95rem; background: var(--surface); }
         .override-options-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        .tracking-pill.announce-on { background: #ffe627; color: #000; }
+        .announce-preview { margin-top: 0.6rem; background: #ffe627; color: #000; padding: 0.6rem 0.8rem; border-radius: var(--radius-sm); font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+        .announce-preview[hidden] { display: none; }
+        .announce-presets { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+        .announce-presets-label { font-size: 0.85rem; color: var(--ink-soft); }
+        .announce-preset { border: 1px solid var(--border-subtle); background: var(--surface); border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+        .announce-form textarea { padding: 0.5rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; resize: vertical; background: var(--surface); }
+        .announce-count { margin: -0.3rem 0 0; font-size: 0.75rem; color: var(--ink-soft); text-align: right; }
 
         .route-internal-name { color: var(--ink-soft); font-weight: normal; }
         .internal-name-row { margin: 0 0 0.75rem; }
@@ -1253,6 +1261,43 @@
                  overview page is where they live -- Phase 9 restructure,
                  replacing the old flat 5-tab layout) -->
             <div class="admin-card" id="tab-dashboard">
+                <!-- Site announcement banner: yellow bar at the top of the
+                     homepage + Track page (announcement.js), served via
+                     get-site-status.js. See lib/announcement.js. -->
+                <div class="tracking-panel announce-panel" id="announcePanel">
+                    <div class="tracking-panel-head">
+                        <span class="tracking-panel-title">📢 Announcement banner</span>
+                        <span class="tracking-pill" id="announcePill">Off</span>
+                    </div>
+                    <p class="tracking-panel-detail" id="announceDetail"></p>
+                    <div class="announce-preview" id="announcePreview" hidden></div>
+                    <div class="override-options announce-form" id="announceForm">
+                        <div class="announce-presets" role="group" aria-label="Start from a template">
+                            <span class="announce-presets-label">Start from:</span>
+                            <button type="button" class="announce-preset" data-preset="cancelled">Cancelled</button>
+                            <button type="button" class="announce-preset" data-preset="shortened">Shortened</button>
+                            <button type="button" class="announce-preset" data-preset="diverted">Diverted</button>
+                            <button type="button" class="announce-preset" data-preset="tracking">Tracking down</button>
+                        </div>
+                        <label for="announceMessage">Message (shown to the public on the homepage and Track page)
+                            <textarea id="announceMessage" rows="3" maxlength="300" placeholder="e.g. Tonight's sleigh run has been cancelled due to the weather."></textarea>
+                        </label>
+                        <p class="announce-count" id="announceCount">0 / 300</p>
+                        <label>Show it
+                            <select id="announceDuration">
+                                <option value="midnight">Until midnight tonight</option>
+                                <option value="none">Until I clear it</option>
+                                <option value="1h">For 1 hour</option>
+                                <option value="4h">For 4 hours</option>
+                            </select>
+                        </label>
+                        <div class="override-options-actions">
+                            <button type="button" class="admin-btn small" id="announcePostBtn">Show banner</button>
+                            <button type="button" class="admin-btn small danger" id="announceClearBtn" hidden>Clear banner</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="tracking-panel" id="trackingPanel">
                     <div class="tracking-panel-head">
                         <span class="tracking-panel-title">📡 Live tracking</span>
@@ -1686,6 +1731,7 @@
                     var data = await res.json();
                     if (!res.ok) throw new Error(data.error || 'Could not load admin data');
                     adminData = data;
+                    renderAnnouncement();
                     renderDashboard();
                     renderRoutes();
                     renderSettings();
@@ -3214,8 +3260,121 @@
 
             // Re-check every 30s so the pill and an expiring override stay current.
             setInterval(function() {
-                if (adminData) loadTrackingStatus();
+                if (adminData) { loadTrackingStatus(); renderAnnouncement(); }
             }, 30000);
+
+            // ---- Announcement banner (Dashboard) ----
+            // Yellow bar at the top of index.html + track.html (see
+            // /announcement.js). Stored in settings via admin-settings.js
+            // (set-announcement / clear-announcement); lib/announcement.js
+            // decides whether it's live, mirrored by currentAnnouncement().
+
+            var ANNOUNCE_PRESETS = {
+                cancelled: "Sorry — tonight's sleigh run has been cancelled. We'll post any updates on our Facebook page.",
+                shortened: "Tonight's sleigh route has been shortened, so some streets may not get a visit. Sorry for any disappointment.",
+                diverted: "Tonight's sleigh has been diverted, so times may differ from those shown.",
+                tracking: "Live tracking is unavailable at the moment, but the sleigh is still out on tonight's route."
+            };
+
+            function currentAnnouncement() {
+                var st = (adminData && adminData.settings) || {};
+                var message = String(st.announcement_message || '').trim();
+                if (!message) return null;
+                var until = st.announcement_until ? Date.parse(st.announcement_until) : NaN;
+                if (isFinite(until) && Date.now() >= until) return null;
+                return { message: message, until: isFinite(until) ? until : null };
+            }
+
+            function fmtAnnounceUntil(ms) {
+                var d = new Date(ms);
+                var fmtDay = function(x) { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(x); };
+                var t = fmtLondonTime(d.toISOString());
+                if (t === '00:00') return 'midnight';
+                return fmtDay(d) === fmtDay(new Date()) ? t : t + ' on ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(d);
+            }
+
+            function updateAnnounceCount() {
+                var ta = document.getElementById('announceMessage');
+                document.getElementById('announceCount').textContent = ta.value.length + ' / 300';
+            }
+
+            // Only fills the textarea on first render / after a save, so a
+            // half-typed message isn't wiped by the 30s refresh.
+            var announceFormDirty = false;
+
+            function renderAnnouncement() {
+                var a = currentAnnouncement();
+                var pill = document.getElementById('announcePill');
+                var detail = document.getElementById('announceDetail');
+                var preview = document.getElementById('announcePreview');
+                var postBtn = document.getElementById('announcePostBtn');
+                pill.className = 'tracking-pill';
+                if (a) {
+                    pill.textContent = '● Showing';
+                    pill.classList.add('announce-on');
+                    detail.textContent = 'Live on the homepage and Track page ' + (a.until ? 'until ' + fmtAnnounceUntil(a.until) : 'until you clear it') + '. Visitors can close it for their visit.';
+                    preview.textContent = a.message;
+                    preview.hidden = false;
+                    postBtn.textContent = 'Update banner';
+                } else {
+                    pill.textContent = 'Off';
+                    detail.textContent = 'No banner is showing. Use this for cancellations, diversions, or tracking problems.';
+                    preview.hidden = true;
+                    postBtn.textContent = 'Show banner';
+                }
+                document.getElementById('announceClearBtn').hidden = !a;
+                if (!announceFormDirty) {
+                    document.getElementById('announceMessage').value = a ? a.message : '';
+                    updateAnnounceCount();
+                }
+            }
+
+            async function saveAnnouncement(body, okMessage) {
+                var btns = document.querySelectorAll('#announcePostBtn, #announceClearBtn');
+                btns.forEach(function(b) { b.disabled = true; });
+                try {
+                    var data = await postOp('/.netlify/functions/admin-settings', body);
+                    var v = data.announcement || {};
+                    adminData.settings.announcement_message = v.message || '';
+                    adminData.settings.announcement_until = v.until || '';
+                    adminData.settings.announcement_posted_at = v.postedAt || '';
+                    announceFormDirty = false;
+                    showToast(okMessage, 'success');
+                } catch (err) {
+                    showToast("Couldn't update the banner: " + err.message, 'error');
+                }
+                btns.forEach(function(b) { b.disabled = false; });
+                renderAnnouncement();
+            }
+
+            document.getElementById('announceMessage').addEventListener('input', function() {
+                announceFormDirty = true;
+                updateAnnounceCount();
+            });
+
+            document.querySelectorAll('.announce-preset').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    var ta = document.getElementById('announceMessage');
+                    ta.value = ANNOUNCE_PRESETS[btn.dataset.preset] || '';
+                    announceFormDirty = true;
+                    updateAnnounceCount();
+                    ta.focus();
+                });
+            });
+
+            document.getElementById('announcePostBtn').addEventListener('click', function() {
+                var message = document.getElementById('announceMessage').value.trim();
+                if (!message) { showToast('Type a message for the banner first.', 'error'); return; }
+                var sel = document.getElementById('announceDuration');
+                var durationText = sel.selectedOptions[0].textContent.toLowerCase();
+                if (!confirm('Show this banner to the PUBLIC ' + durationText + '?\n\n“' + message + '”')) return;
+                saveAnnouncement({ op: 'set-announcement', message: message, duration: sel.value }, 'Banner is live on the homepage and Track page.');
+            });
+
+            document.getElementById('announceClearBtn').addEventListener('click', function() {
+                if (!confirm('Clear the announcement banner from the public site?')) return;
+                saveAnnouncement({ op: 'clear-announcement' }, 'Banner cleared.');
+            });
 
             // ---- Season Settings ----
 

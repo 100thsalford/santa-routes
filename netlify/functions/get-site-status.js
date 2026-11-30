@@ -12,6 +12,7 @@ import { getDatabase } from '@netlify/database';
 import { cdnCacheHeaders, CACHE_TAGS } from '../lib/cdn-cache.js';
 import { trackingWindow } from '../lib/tracking-window.js';
 import { cacheSecondsFor } from '../lib/site-status-cache.js';
+import { activeAnnouncement } from '../lib/announcement.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -150,10 +151,17 @@ export default async (req, context) => {
     // Public view only: an admin-preview "On" override never shows here.
     const tracking = trackingWindow(settings, todayRoute, now);
 
+    // Yellow banner at the top of index.html/track.html (lib/announcement.js).
+    // Posting/clearing it purges this cache; its expiry is a boundary too.
+    const announcement = activeAnnouncement(settings, now);
+
     const cacheSeconds = cacheSecondsFor(
       now,
       [windowStart, windowEnd, tracking.start, tracking.end],
-      [settings.tracking_override_until ? Date.parse(settings.tracking_override_until) : NaN]
+      [
+        settings.tracking_override_until ? Date.parse(settings.tracking_override_until) : NaN,
+        announcement && announcement.until ? Date.parse(announcement.until) : NaN
+      ]
     );
 
     const totalRaisedRow = totalRaisedRows[0];
@@ -181,7 +189,8 @@ export default async (req, context) => {
           forced: tracking.forced
         },
         totalRaised,
-        totalRaisedYear
+        totalRaisedYear,
+        announcement
       }),
       { status: 200, headers: { ...headers, ...cacheHeadersFor(cacheSeconds) } }
     );
