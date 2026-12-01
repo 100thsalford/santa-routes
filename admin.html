@@ -1679,11 +1679,15 @@
 
             <!-- Takings: cash typed in per route night + Square card (volunteer
                  Tap to Pay) and online (donation link) payments, synced from
-                 Square every 15 minutes by sync-square-takings.js. -->
+                 Square daily at 6am by sync-square-takings.js, or on Refresh. -->
             <div class="admin-card admin-hidden" id="tab-takings">
                 <div class="takings-head">
                     <label>Season <select id="takingsSeason"></select></label>
                     <button type="button" class="admin-btn small" id="takingsSyncBtn">🔄 Refresh from Square</button>
+                </div>
+                <div class="takings-head takings-countfrom" id="takingsCountFromRow" hidden>
+                    <label>Count Square payments from <input type="date" id="takingsCountFrom" class="field-date"></label>
+                    <button type="button" class="admin-btn small secondary" id="takingsCountFromSave">Save</button>
                 </div>
                 <p class="takings-synced" id="takingsSynced"></p>
                 <p id="takingsLoading" class="admin-loading">Loading takings...</p>
@@ -6092,7 +6096,7 @@
                 if (!iso) return 'Not synced from Square yet';
                 var mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
                 var when = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-                return 'Square last synced ' + when + ' · updates every 15 minutes';
+                return 'Square last synced ' + when + ' · updates daily at 6am, or press Refresh';
             }
 
             function loadTakings(season) {
@@ -6149,6 +6153,31 @@
                 }
             });
 
+            document.getElementById('takingsCountFromSave').addEventListener('click', async function() {
+                var btn = this;
+                var date = document.getElementById('takingsCountFrom').value;
+                if (!date) return;
+                btn.disabled = true;
+                btn.textContent = 'Saving\u2026';
+                try {
+                    var res = await authedFetch(TAKINGS_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ op: 'set-count-from', date: date })
+                    });
+                    var data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Could not save');
+                    takingsState.data = data;
+                    renderTakings();
+                    updateDashboardTakings();
+                } catch (err) {
+                    alertTakings("Couldn't change the date: " + err.message);
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'Save';
+                }
+            });
+
             function alertTakings(msg) {
                 var c = document.getElementById('takingsContent');
                 var p = document.createElement('p');
@@ -6178,8 +6207,16 @@
                 }
                 sel.value = String(data.seasonYear);
                 document.getElementById('takingsSyncBtn').hidden = !data.squareConfigured || data.seasonYear !== data.currentSeason;
+                var cfRow = document.getElementById('takingsCountFromRow');
+                cfRow.hidden = !data.squareConfigured || data.seasonYear !== data.currentSeason || !data.countFrom;
+                if (data.countFrom) {
+                    var cf = document.getElementById('takingsCountFrom');
+                    cf.value = data.countFrom;
+                    cf.min = data.seasonYear + '-08-01';
+                    cf.max = (data.seasonYear + 1) + '-07-31';
+                }
                 document.getElementById('takingsSynced').textContent = data.squareConfigured
-                    ? syncedAgo(data.syncedAt) + '. A night runs until 4am, so a 12:30am donation counts for the night before.'
+                    ? syncedAgo(data.syncedAt) + '.' + (data.countFrom ? ' Square payments before ' + shortDay(data.countFrom) + ' are ignored (other events).' : '') + ' A night runs until 4am, so a 12:30am donation counts for the night before.'
                     : '';
 
                 var c = document.getElementById('takingsContent');

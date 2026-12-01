@@ -21,12 +21,14 @@
 // otherwise 'card' (taken in person: Tap to Pay, reader, etc.).
 //
 // Each payment is filed under a "night": its London date, with the day
-// ending at 4am, so a 12:30am donation counts for the night before.
+// ending at 4am, so a 12:30am donation counts for the night before. Only
+// nights from the season's "count from" date (default 14 Nov) are read:
+// earlier payments in the account were for other events.
 // "Raised" = amount minus refunds. Square's fees are reported separately.
 //
 // Stored in Blobs (store 'square-takings', keys prefixed by squareEnvKey()
 // so sandbox/staging data never mixes with the real account) rather than
-// Postgres: the 15-minute sync then never wakes the database. Only amounts,
+// Postgres: the daily sync then never wakes the database. Only amounts,
 // times, channel and team member id are kept -- no card or buyer details.
 
 import { getStore } from '@netlify/blobs';
@@ -326,6 +328,30 @@ export async function rememberMemberIds(ids, blobStore) {
   return merged;
 }
 
+// First night (YYYY-MM-DD) whose Square payments count, per season. Earlier
+// payments in the same Square account were for other events. Defaults to
+// 14 November of the season's starting year (Nathan's 2026 choice); the
+// admin can change it on the Takings tab.
+export function defaultCountFrom(seasonYear) {
+  return seasonYear + '-11-14';
+}
+
+export function countFromFor(config, seasonYear) {
+  const v = config && config.countFrom && config.countFrom[String(seasonYear)];
+  return /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : defaultCountFrom(seasonYear);
+}
+
+export async function setCountFrom(seasonYear, date, blobStore) {
+  const { from, to } = seasonBounds(seasonYear);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || date < from || date > to) {
+    throw new Error('Pick a date between ' + from + ' and ' + to);
+  }
+  const config = await readConfig(blobStore);
+  const countFrom = Object.assign({}, config.countFrom, { [String(seasonYear)]: date });
+  await store(blobStore).setJSON(key('config'), { ...config, countFrom });
+  return date;
+}
+
 export async function readSeason(seasonYear, blobStore) {
   return store(blobStore).get(key('season-' + seasonYear), { type: 'json' });
 }
@@ -347,9 +373,11 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   const extraNames = String(process.env.SQUARE_DONATION_ITEM_NAMES || '').split(',').map((s) => s.trim()).filter(Boolean);
   const categoryPrefix = process.env.SQUARE_SANTA_CATEGORY || DEFAULT_SANTA_CATEGORY_PREFIX;
 
-  // Season window in UTC, with an hour's margin either side for BST.
+  // From the "count from" night to the end of the season, in UTC, with an
+  // hour's margin either side for BST (the night filter below is exact).
+  const countFrom = countFromFor(config, seasonYear);
   const [payments, members, link, categories] = await Promise.all([
-    listPayments(seasonYear + '-07-31T22:00:00Z', (seasonYear + 1) + '-08-01T05:00:00Z'),
+    listPayments(countFrom + 'T02:00:00Z', (seasonYear + 1) + '-08-01T05:00:00Z'),
     teamMemberIds(),
     donationLinkItemNames(linkId).catch((err) => {
       console.error('square-takings: payment link lookup failed:', err.message);
@@ -397,7 +425,8 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
     }
   }
 
-  const { from, to } = seasonBounds(seasonYear);
+  const { to } = seasonBounds(seasonYear);
+  const from = countFrom;
   const ctx = { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds, santaItemNames };
   const records = completed
     .map((p) => toRecord(p, classifyPayment(p, ctx), orderItems, ctx))
@@ -408,7 +437,7 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   const previous = await readSummary(blobStore);
 
   await store(blobStore).setJSON(key('season-' + seasonYear), {
-    seasonYear, syncedAt, records,
+    seasonYear, syncedAt, countFrom, records,
     donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) },
     santaCategories: { prefix: categoryPrefix, found: categoryIds.size, items: santaItemNames.size, error: catalogError || null }
   });

@@ -7,6 +7,9 @@
 //                        named by starting year; default: the current one)
 // POST { op: 'sync' }    re-read the current season from Square now, then
 //                        return its report
+// POST { op: 'set-count-from', date: 'YYYY-MM-DD' }
+//                        only count Square payments from this night on
+//                        (earlier ones were other events), then re-sync
 //
 // Requires a logged-in Identity user with the 'admin' role.
 
@@ -14,8 +17,8 @@ import { getUser } from '@netlify/identity';
 import { getDatabase } from '@netlify/database';
 import { squareConfigured } from '../lib/square.js';
 import {
-  syncSquareTakings, readSeason, rememberMemberIds, buildTakingsReport,
-  seasonYearFor, seasonBounds
+  syncSquareTakings, readSeason, readConfig, rememberMemberIds, buildTakingsReport,
+  seasonYearFor, seasonBounds, setCountFrom, countFromFor
 } from '../lib/square-takings.js';
 import { purgePublicCache, CACHE_TAGS } from '../lib/cdn-cache.js';
 
@@ -57,6 +60,7 @@ async function report(db, seasonYear, syncError) {
   });
   out.santaCategories = (season && season.santaCategories) || null;
   out.squareConfigured = configured;
+  out.countFrom = configured ? countFromFor(await readConfig(), seasonYear) : null;
   out.currentSeason = seasonYearFor(londonToday());
   if (syncError) out.syncError = syncError;
   return out;
@@ -73,7 +77,10 @@ export default async (req) => {
 
     if (req.method === 'POST') {
       const body = await req.json().catch(() => ({}));
-      if (body.op !== 'sync') return json({ error: 'Unknown op' }, 400);
+      if (body.op !== 'sync' && body.op !== 'set-count-from') return json({ error: 'Unknown op' }, 400);
+      if (body.op === 'set-count-from') {
+        try { await setCountFrom(current, String(body.date || '')); } catch (err) { return json({ error: err.message }, 400); }
+      }
       if (!squareConfigured()) return json(await report(db, current, 'Square is not connected (SQUARE_ACCESS_TOKEN is not set).'));
       // Record the database's volunteer team member ids first, so the sync
       // counts their payments even if their access was revoked.

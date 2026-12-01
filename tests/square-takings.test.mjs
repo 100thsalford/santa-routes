@@ -128,7 +128,7 @@ test('report: empty season', () => {
 });
 
 // ---- Full sync against a mocked Square API + in-memory blob store ----
-const { syncSquareTakings, readSummary, readSeason, rememberMemberIds, categoryMatches } = await import('../netlify/lib/square-takings.js');
+const { syncSquareTakings, readSummary, readSeason, rememberMemberIds, categoryMatches, setCountFrom, readConfig, countFromFor } = await import('../netlify/lib/square-takings.js');
 test('category match ignores emoji/punctuation, any position, whole words', () => {
   assert.equal(categoryMatches('🎅 Santa Sleigh 2026', 'Santa Sleigh'), true);
   assert.equal(categoryMatches('Santa Sleigh 2027', 'Santa Sleigh'), true);
@@ -152,7 +152,10 @@ globalThis.fetch = async (url, opts) => {
       return send({ cursor: 'c2', payments: [
         { id: 'a', status: 'COMPLETED', created_at: '2026-11-30T19:00:00Z', amount_money: { amount: 500 }, team_member_id: 'TM_NEW', order_id: 'O5a' },
         { id: 'b', status: 'COMPLETED', created_at: '2026-12-01T00:30:00Z', amount_money: { amount: 2000 }, order_id: 'O_MAKE' },
-        { id: 'f', status: 'COMPLETED', created_at: '2026-11-30T16:40:00Z', amount_money: { amount: 100 }, team_member_id: 'TM_OWNER', order_id: 'O1', application_details: { square_product: 'SQUARE_POS' } }
+        { id: 'f', status: 'COMPLETED', created_at: '2026-11-30T16:40:00Z', amount_money: { amount: 100 }, team_member_id: 'TM_OWNER', order_id: 'O1', application_details: { square_product: 'SQUARE_POS' } },
+        // An earlier event using the same items/link: before the 14 Nov "count from" date
+        { id: 'old', status: 'COMPLETED', created_at: '2026-10-18T14:00:00Z', amount_money: { amount: 5000 }, order_id: 'O_MAKE' },
+        { id: 'early13', status: 'COMPLETED', created_at: '2026-11-14T02:30:00Z', amount_money: { amount: 300 }, order_id: 'O_MAKE' }
       ] });
     }
     return send({ payments: [
@@ -219,6 +222,11 @@ test('sync: 12:30am online donation filed under the night before; 4:40pm £1 on 
   assert.equal(d.why, 'item not in a Santa Sleigh category · taken by you');
   assert.equal(season.donationLink.found, true);
 });
+test('count from: defaults to 14 Nov; earlier payments (other events) are left out entirely', () => {
+  assert.equal(season.countFrom, '2026-11-14');
+  assert.ok(!season.records.some((r) => r.id === 'old'));
+  assert.ok(!season.records.some((r) => r.id === 'early13')); // 2:30am 14 Nov = night of 13 Nov
+});
 const second = await syncSquareTakings({ now: new Date('2026-12-02T09:15:00Z'), blobStore });
 test('sync: unchanged total reports no change (no needless cache purge)', () => {
   assert.equal(second.changed, false);
@@ -248,4 +256,20 @@ test('sync without catalog access: still completes, "... Donation" items count, 
   assert.equal(noCatalogSeason.records.find((r) => r.id === 'd').channel, null); // bingo
   assert.match(noCatalogSeason.santaCategories.error, /ITEMS_READ/);
 });
-console.log('\n' + passed + ' checks passed (with catalog fallback)');
+globalThis.fetch = realFetch;
+await setCountFrom(2026, '2026-12-01', blobStore);
+const later = await syncSquareTakings({ now: new Date('2026-12-02T10:00:00Z'), blobStore });
+const laterSeason = await readSeason(2026, blobStore);
+let badDate = null;
+try { await setCountFrom(2026, '2025-11-14', blobStore); } catch (err) { badDate = err.message; }
+const cfg = await readConfig(blobStore);
+test('count from: admin can move it; out-of-season dates refused; other config kept', () => {
+  assert.equal(laterSeason.countFrom, '2026-12-01');
+  assert.deepEqual(laterSeason.records.map((r) => r.id).sort(), []); // all test payments were 30 Nov
+  assert.equal(later.summary.squareRaised, 0);
+  assert.match(badDate, /between 2026-08-01 and 2027-07-31/);
+  assert.equal(countFromFor(cfg, 2026), '2026-12-01');
+  assert.equal(countFromFor(cfg, 2027), '2027-11-14');
+  assert.deepEqual(cfg.knownMemberIds, ['TM_REVOKED']);
+});
+console.log('\n' + passed + ' checks passed (with catalog fallback + count from)');
