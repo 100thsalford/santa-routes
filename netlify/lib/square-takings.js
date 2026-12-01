@@ -3,9 +3,10 @@
 // in per route night) into the admin Takings report.
 //
 // What counts (everything else in the group's Square account is ignored):
-//   - any payment for an item in a Square catalog category whose name starts
-//     "Santa Sleigh" (e.g. "Santa Sleigh 2026"; SQUARE_SANTA_CATEGORY changes
-//     the prefix) -- however and by whoever it was taken;
+//   - any payment for an item in a Square catalog category (regular or
+//     reporting) whose name contains "Santa Sleigh" -- e.g. "🎅 Santa Sleigh
+//     2026"; emoji/punctuation ignored; SQUARE_SANTA_CATEGORY changes the
+//     words -- however and by whoever it was taken;
 //   - the donation checkout link's own item ("Make a Donation", plus the
 //     names read from the payment link; extra names can be added with
 //     SQUARE_DONATION_ITEM_NAMES, comma-separated);
@@ -198,17 +199,25 @@ async function orderItemsFor(orderIds) {
   return map;
 }
 
-// Ids of the Santa Sleigh categories (name starts with the prefix).
+// Category names are compared on letters and digits only, so emoji and
+// punctuation don't matter: "🎅 Santa Sleigh 2026" matches "Santa Sleigh".
+export function categoryMatches(name, wanted) {
+  const clean = (x) => norm(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const w = clean(wanted);
+  return !!w && (' ' + clean(name) + ' ').includes(' ' + w + ' ');
+}
+
+// Ids of the Santa Sleigh categories (regular or reporting) -- any whose
+// name contains the wanted words.
 async function santaCategoryIds(prefix) {
   const ids = new Set();
-  const want = norm(prefix);
   let cursor;
   do {
     const q = new URLSearchParams({ types: 'CATEGORY' });
     if (cursor) q.set('cursor', cursor);
     const data = await squareFetch('/v2/catalog/list?' + q.toString(), 'GET');
     for (const o of data.objects || []) {
-      if (norm(o.category_data && o.category_data.name).startsWith(want)) ids.add(o.id);
+      if (categoryMatches(o.category_data && o.category_data.name, prefix)) ids.add(o.id);
     }
     cursor = data.cursor;
   } while (cursor);
@@ -322,9 +331,10 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
     console.error('square-takings: catalog items unavailable:', err.message);
     catalogError = catalogError || err.message;
   }
-  // Fallback when the catalog can't be read: treat items named "... Donation"
-  // (e.g. "£5 Donation") as Santa items, so in-person donations still count.
-  if (catalogError) {
+  // Fallback when the catalog can't be read, or no Santa category is found:
+  // treat items named "... Donation" (e.g. "£5 Donation") as Santa items, so
+  // in-person donations still count.
+  if (catalogError || !categoryIds.size) {
     for (const list of orderItems.values()) {
       for (const li of list) if (li.variationId && /donation/i.test(li.name)) santaVariationIds.add(li.variationId);
     }

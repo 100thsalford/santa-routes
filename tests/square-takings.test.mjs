@@ -128,7 +128,14 @@ test('report: empty season', () => {
 });
 
 // ---- Full sync against a mocked Square API + in-memory blob store ----
-const { syncSquareTakings, readSummary, readSeason, rememberMemberIds } = await import('../netlify/lib/square-takings.js');
+const { syncSquareTakings, readSummary, readSeason, rememberMemberIds, categoryMatches } = await import('../netlify/lib/square-takings.js');
+test('category match ignores emoji/punctuation, any position, whole words', () => {
+  assert.equal(categoryMatches('🎅 Santa Sleigh 2026', 'Santa Sleigh'), true);
+  assert.equal(categoryMatches('Santa Sleigh 2027', 'Santa Sleigh'), true);
+  assert.equal(categoryMatches('santa-sleigh', 'Santa Sleigh'), true);
+  assert.equal(categoryMatches('Bingo Night', 'Santa Sleigh'), false);
+  assert.equal(categoryMatches('Santa Sleighbells', 'Santa Sleigh'), false);
+});
 process.env.SQUARE_ACCESS_TOKEN = 'test';
 const mem = new Map();
 const blobStore = {
@@ -170,7 +177,7 @@ globalThis.fetch = async (url, opts) => {
     ] });
   }
   if (u.pathname === '/v2/catalog/list') {
-    return send({ objects: [{ id: 'CAT26', type: 'CATEGORY', category_data: { name: 'Santa Sleigh 2026' } },
+    return send({ objects: [{ id: 'CAT26', type: 'CATEGORY', category_data: { name: '🎅 Santa Sleigh 2026' } },
       { id: 'CATB', type: 'CATEGORY', category_data: { name: 'Bingo Night' } }] });
   }
   if (u.pathname === '/v2/catalog/batch-retrieve') {
@@ -180,7 +187,7 @@ globalThis.fetch = async (url, opts) => {
         { id: 'VARB', type: 'ITEM_VARIATION', item_variation_data: { item_id: 'ITEMB' } }
       ],
       related_objects: [
-        { id: 'ITEM1', type: 'ITEM', item_data: { categories: [{ id: 'CAT26' }] } },
+        { id: 'ITEM1', type: 'ITEM', item_data: { categories: [{ id: 'CATX' }], reporting_category: { id: 'CAT26' } } },
         { id: 'ITEMB', type: 'ITEM', item_data: { category_id: 'CATB' } }
       ]
     });

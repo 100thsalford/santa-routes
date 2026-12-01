@@ -6193,7 +6193,7 @@
                 } else if (data.santaCategories && data.santaCategories.error && data.seasonYear === data.currentSeason) {
                     alertTakings('Couldn’t read the Square item catalogue (' + data.santaCategories.error + '), so the “' + data.santaCategories.prefix + '” category can’t be checked. For now, items named “… Donation” are counted instead. Fix: give the Square access token the ITEMS_READ permission, then Refresh.');
                 } else if (data.santaCategories && !data.santaCategories.found && data.syncedAt && data.seasonYear === data.currentSeason) {
-                    alertTakings('No Square item category starting “' + data.santaCategories.prefix + '” was found, so only volunteer, your own and “Make a Donation” payments are counted. Check “Not counted” below.');
+                    alertTakings('No Square item category containing “' + data.santaCategories.prefix + '” was found, so items named “… Donation” are counted instead (plus volunteer, your own and “Make a Donation” payments). Check “Not counted” below.');
                 }
 
                 // Headline + by channel
@@ -6253,7 +6253,7 @@
                     var nc = document.createElement('details');
                     nc.className = 'takings-details';
                     nc.innerHTML = '<summary>Not counted: ' + data.uncountedCount + ' other Square payment' + (data.uncountedCount === 1 ? '' : 's') + ' (' + money(data.uncountedTotal) + ')</summary>' +
-                        '<p class="channel-row-sub" style="margin:0.4rem 0 0">Other payments in the Square account this season. Santa money is: any item in a “Santa Sleigh” category, “Make a Donation”, anything a portal volunteer takes, and anything you take yourself unless it’s only for a non-Santa item. If one of these should count, move its item into the Santa Sleigh category in Square, then Refresh.</p>';
+                        '<p class="channel-row-sub" style="margin:0.4rem 0 0">Other payments in the Square account this season. Santa money is: any item in a category (or reporting category) containing “Santa Sleigh”, “Make a Donation”, anything a portal volunteer takes, and anything you take yourself unless it’s only for a non-Santa item. If one of these should count, move its item into the Santa Sleigh category in Square, then Refresh.</p>';
                     var ul = document.createElement('ul');
                     ul.className = 'takings-uncounted';
                     data.uncounted.forEach(function(u) {
