@@ -88,6 +88,30 @@
             margin-top: 0.5rem;
         }
 
+        .total-raised-card[hidden] { display: none; }
+
+        .total-raised-card.in-season {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: center;
+            gap: 0 0.6rem;
+            padding: 0.75rem 1.25rem;
+            margin: 1rem auto;
+            border-radius: 12px;
+        }
+
+        .total-raised-card.in-season .total-raised-label,
+        .total-raised-card.in-season .total-raised-subtitle {
+            font-size: 1rem;
+            margin: 0;
+        }
+
+        .total-raised-card.in-season .total-raised-amount {
+            font-size: 1.6rem;
+            margin: 0;
+        }
+
         @media (max-width: 768px) {
             .holding-title {
                 font-size: 1.5rem;
@@ -97,15 +121,15 @@
                 font-size: 1rem;
             }
 
-            .total-raised-amount {
+            .total-raised-card:not(.in-season) .total-raised-amount {
                 font-size: 2.5rem;
             }
 
-            .total-raised-label {
+            .total-raised-card:not(.in-season) .total-raised-label {
                 font-size: 1.2rem;
             }
 
-            .total-raised-subtitle {
+            .total-raised-card:not(.in-season) .total-raised-subtitle {
                 font-size: 1rem;
             }
 
@@ -157,9 +181,11 @@
             </div>
         </div>
 
-        <!-- Total Raised Card -->
-        <div class="total-raised-card off-season-only">
-            <div class="total-raised-label">Total Raised</div>
+        <!-- Total Raised Card: the big card off-season; during the season a
+             slim "raised so far" strip (.in-season) so it doesn't push the
+             mobile menu down, shown once the first night's total is in. -->
+        <div class="total-raised-card" id="totalRaisedCard" hidden>
+            <div class="total-raised-label" id="totalRaisedLabel">Total Raised</div>
             <div class="total-raised-amount" id="totalRaisedAmount">£0.00</div>
             <div class="total-raised-subtitle">for 100th Salford Scout Group</div>
         </div>
@@ -449,10 +475,17 @@
                 });
             }
 
-            function applyTotalRaised(totalRaised) {
+            // Off-season: the big card with last season's final total.
+            // In season: a slim "Raised so far" strip, once there's
+            // something to show (no "£0.00" before the first night's total).
+            function applyTotalRaised(totalRaised, isSeasonActive) {
+                var card = document.getElementById('totalRaisedCard');
                 var el = document.getElementById('totalRaisedAmount');
-                if (!el || typeof totalRaised !== 'number') return;
+                if (!card || !el || typeof totalRaised !== 'number') return;
                 el.textContent = '£' + totalRaised.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                document.getElementById('totalRaisedLabel').textContent = isSeasonActive ? 'Raised so far' : 'Total Raised';
+                card.classList.toggle('in-season', isSeasonActive);
+                card.hidden = isSeasonActive && totalRaised <= 0;
             }
 
             var params = new URLSearchParams(window.location.search);
@@ -465,8 +498,9 @@
             fetch(url)
                 .then(function(res) { return res.json(); })
                 .then(function(status) {
-                    applySeasonVisibility(!!(status && status.season && status.season.active));
-                    applyTotalRaised(status && status.totalRaised);
+                    var isSeasonActive = !!(status && status.season && status.season.active);
+                    applySeasonVisibility(isSeasonActive);
+                    applyTotalRaised(status && status.totalRaised, isSeasonActive);
                 })
                 .catch(function(err) {
                     console.error('Error fetching site status:', err);
