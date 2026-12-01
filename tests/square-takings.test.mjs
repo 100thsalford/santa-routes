@@ -219,3 +219,23 @@ test('sync: summary readable for get-site-status', () => {
 });
 
 console.log('\n' + passed + ' checks passed (with sync)');
+
+// ---- Catalog unreadable (e.g. token without ITEMS_READ): sync still completes ----
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, opts) => {
+  const path = new URL(url).pathname;
+  if (path.startsWith('/v2/catalog/')) {
+    return { ok: false, status: 403, json: async () => ({ errors: [{ code: 'INSUFFICIENT_SCOPES', detail: 'The merchant has not authorized ITEMS_READ' }] }) };
+  }
+  return realFetch(url, opts);
+};
+const noCatalog = await syncSquareTakings({ now: new Date('2026-12-02T09:30:00Z'), blobStore });
+const noCatalogSeason = await readSeason(2026, blobStore);
+test('sync without catalog access: still completes, "... Donation" items count, error recorded', () => {
+  assert.equal(noCatalog.summary.squareRaised, 3300);
+  assert.equal(noCatalogSeason.records.find((r) => r.id === 'f').channel, 'card'); // £1 Donation by owner
+  assert.equal(noCatalogSeason.records.find((r) => r.id === 'b').channel, 'online'); // Make a Donation
+  assert.equal(noCatalogSeason.records.find((r) => r.id === 'd').channel, null); // bingo
+  assert.match(noCatalogSeason.santaCategories.error, /ITEMS_READ/);
+});
+console.log('\n' + passed + ' checks passed (with catalog fallback)');

@@ -288,15 +288,21 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   const categoryPrefix = process.env.SQUARE_SANTA_CATEGORY || DEFAULT_SANTA_CATEGORY_PREFIX;
 
   // Season window in UTC, with an hour's margin either side for BST.
-  const [payments, members, link, categoryIds] = await Promise.all([
+  const [payments, members, link, categories] = await Promise.all([
     listPayments(seasonYear + '-07-31T22:00:00Z', (seasonYear + 1) + '-08-01T05:00:00Z'),
     teamMemberIds(),
     donationLinkItemNames(linkId).catch((err) => {
       console.error('square-takings: payment link lookup failed:', err.message);
       return { found: false, names: [], error: err.message };
     }),
-    santaCategoryIds(categoryPrefix)
+    // Needs ITEMS_READ. If the catalog can't be read, carry on without it
+    // (see the fallback below) rather than failing the whole sync.
+    santaCategoryIds(categoryPrefix).then((ids) => ({ ids, error: null })).catch((err) => {
+      console.error('square-takings: catalog categories unavailable:', err.message);
+      return { ids: new Set(), error: err.message };
+    })
   ]);
+  const categoryIds = categories.ids;
 
   const volunteerMemberIds = new Set([...members.volunteers, ...(config.knownMemberIds || [])]);
   const ownerMemberIds = new Set(members.owners);
@@ -308,7 +314,21 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
     .map((p) => p.order_id)));
   const orderItems = await orderItemsFor(needOrders);
   const variationIds = Array.from(new Set(Array.from(orderItems.values()).flat().map((li) => li.variationId).filter(Boolean)));
-  const santaVariationIds = await santaVariationsAmong(variationIds, categoryIds);
+  let catalogError = categories.error;
+  let santaVariationIds = new Set();
+  try {
+    santaVariationIds = await santaVariationsAmong(variationIds, categoryIds);
+  } catch (err) {
+    console.error('square-takings: catalog items unavailable:', err.message);
+    catalogError = catalogError || err.message;
+  }
+  // Fallback when the catalog can't be read: treat items named "... Donation"
+  // (e.g. "£5 Donation") as Santa items, so in-person donations still count.
+  if (catalogError) {
+    for (const list of orderItems.values()) {
+      for (const li of list) if (li.variationId && /donation/i.test(li.name)) santaVariationIds.add(li.variationId);
+    }
+  }
 
   const { from, to } = seasonBounds(seasonYear);
   const ctx = { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds };
@@ -323,7 +343,7 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   await store(blobStore).setJSON(key('season-' + seasonYear), {
     seasonYear, syncedAt, records,
     donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) },
-    santaCategories: { prefix: categoryPrefix, found: categoryIds.size }
+    santaCategories: { prefix: categoryPrefix, found: categoryIds.size, error: catalogError || null }
   });
   const summary = { seasonYear, squareRaised, syncedAt };
   await store(blobStore).setJSON(key('summary'), summary);

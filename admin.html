@@ -6190,6 +6190,8 @@
                     alertTakings('Square isn’t connected on this site (SQUARE_ACCESS_TOKEN), so only cash is shown.');
                 } else if (data.syncError) {
                     alertTakings('Square refresh failed: ' + data.syncError + ' Showing the last synced figures.');
+                } else if (data.santaCategories && data.santaCategories.error && data.seasonYear === data.currentSeason) {
+                    alertTakings('Couldn’t read the Square item catalogue (' + data.santaCategories.error + '), so the “' + data.santaCategories.prefix + '” category can’t be checked. For now, items named “… Donation” are counted instead. Fix: give the Square access token the ITEMS_READ permission, then Refresh.');
                 } else if (data.santaCategories && !data.santaCategories.found && data.syncedAt && data.seasonYear === data.currentSeason) {
                     alertTakings('No Square item category starting “' + data.santaCategories.prefix + '” was found, so only volunteer, your own and “Make a Donation” payments are counted. Check “Not counted” below.');
                 }
