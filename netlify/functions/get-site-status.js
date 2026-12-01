@@ -13,6 +13,7 @@ import { cdnCacheHeaders, CACHE_TAGS } from '../lib/cdn-cache.js';
 import { trackingWindow } from '../lib/tracking-window.js';
 import { cacheSecondsFor } from '../lib/site-status-cache.js';
 import { activeAnnouncement } from '../lib/announcement.js';
+import { readSummary } from '../lib/square-takings.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -96,8 +97,8 @@ export default async (req, context) => {
     const [settingsRows, routeDateRows, totalRaisedRows] = await Promise.all([
       db.sql`SELECT key, value FROM settings`,
       db.sql`SELECT to_char(event_date, 'YYYY-MM-DD') AS date, tracking_end_time FROM route_dates ORDER BY event_date`,
-      // "Total Raised" always reflects the most recent season that has any
-      // dates entered -- so it shows last year's final total right up
+      // "Total Raised" (cash part; Square is added below) always reflects
+      // the most recent season that has any dates entered -- so it shows last year's final total right up
       // until this year's dates are added, then switches over to this
       // year's (initially zero, then growing as nights are recorded).
       db.sql`
@@ -165,8 +166,21 @@ export default async (req, context) => {
     );
 
     const totalRaisedRow = totalRaisedRows[0];
-    const totalRaised = totalRaisedRow ? Number(totalRaisedRow.total) : 0;
+    const cashRaised = totalRaisedRow ? Number(totalRaisedRow.total) : 0;
     const totalRaisedYear = totalRaisedRow && totalRaisedRow.year != null ? Number(totalRaisedRow.year) : null;
+    // Plus that season's Square card + online donations, synced into Blobs
+    // by sync-square-takings.js (which purges this cache when it changes).
+    // A Square/Blobs hiccup just means the cash-only figure for now.
+    let squareRaised = 0;
+    try {
+      const summary = await readSummary();
+      if (summary && totalRaisedYear != null && summary.seasonYear === totalRaisedYear) {
+        squareRaised = (Number(summary.squareRaised) || 0) / 100;
+      }
+    } catch (err) {
+      console.error('get-site-status: Square total unavailable:', err.message || err);
+    }
+    const totalRaised = Math.round((cashRaised + squareRaised) * 100) / 100;
 
     return new Response(
       JSON.stringify({

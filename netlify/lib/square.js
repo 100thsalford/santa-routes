@@ -11,6 +11,9 @@
 //   SQUARE_LOCATION_ID   optional -- assign new team members to this
 //                        location. Without it Square uses the default one.
 //
+// The takings sync (lib/square-takings.js) also needs PAYMENTS_READ and
+// ORDERS_READ -- a personal access token has every scope.
+//
 // Square's API can create, find and (de)activate team members, but NOT set
 // permissions or passcodes or send the invitation -- the seller does that in
 // the Square Dashboard, which then emails the team member.
@@ -29,13 +32,19 @@ export function squareConfigured() {
   return !!process.env.SQUARE_ACCESS_TOKEN;
 }
 
+// Which Square account data comes from: 'sandbox' or 'production'. Used to
+// keep sandbox (staging) takings apart from the real ones in Blobs.
+export function squareEnvKey() {
+  return String(process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+}
+
 function baseUrl() {
   return String(process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'sandbox'
     ? 'https://connect.squareupsandbox.com'
     : 'https://connect.squareup.com';
 }
 
-async function squareFetch(path, method, body) {
+export async function squareFetch(path, method, body) {
   const token = process.env.SQUARE_ACCESS_TOKEN;
   if (!token) throw new Error('SQUARE_ACCESS_TOKEN is not set');
   const res = await fetch(baseUrl() + path, {

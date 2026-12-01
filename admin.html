@@ -817,6 +817,66 @@
             }
         }
 
+        /* Takings tab: cash + Square card/online (2026-12-01). Channel
+           colours: validated categorical slots 1-3 (dataviz palette). */
+        #tab-takings, #tab-dashboard {
+            --ch-cash: #257de0;
+            --ch-card: #f47230;
+            --ch-online: #00b894;
+        }
+        .takings-head { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 0.25rem; }
+        .takings-head label { font-size: 0.85rem; color: var(--ink-soft); display: inline-flex; gap: 0.35rem; align-items: center; }
+        .takings-head select { padding: 0.4rem 0.5rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 0.9rem; background: var(--surface); }
+        .takings-synced { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 0.75rem; }
+        .takings-notice { background: #fff4e0; color: #6b4500; border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem; }
+        .takings-hero { margin: 0 0 1rem; }
+        .takings-hero-value { font-size: 2.2rem; font-weight: bold; color: var(--santa-green); line-height: 1.1; }
+        .takings-hero-label { font-size: 0.8rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.03em; }
+        .takings-fees { font-size: 0.85rem; color: var(--ink-soft); margin: 0.6rem 0 0; }
+        .channel-rows { display: grid; gap: 0.6rem; }
+        .channel-row-top { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.92rem; }
+        .channel-row-top .amt { font-weight: 600; white-space: nowrap; }
+        .channel-row-sub { font-size: 0.78rem; color: var(--ink-soft); }
+        .channel-track { height: 10px; background: var(--surface-muted); border-radius: 5px; margin: 0.25rem 0 0.15rem; overflow: hidden; }
+        .channel-fill { height: 100%; border-radius: 0 4px 4px 0; min-width: 2px; }
+        .swatch-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px; margin-right: 0.35rem; vertical-align: -0.05rem; }
+        .ch-cash { background: var(--ch-cash); }
+        .ch-card { background: var(--ch-card); }
+        .ch-online { background: var(--ch-online); }
+        .takings-chart-wrap { position: relative; }
+        .takings-chart { width: 100%; height: auto; display: block; touch-action: pan-y; }
+        .takings-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.8rem; color: var(--ink-soft); margin: 0.35rem 0 0; }
+        .takings-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); box-shadow: 0 4px 12px rgba(0,0,0,0.12); padding: 0.45rem 0.6rem; font-size: 0.8rem; line-height: 1.4; min-width: 9.5rem; z-index: 2; }
+        .takings-tip[hidden] { display: none; }
+        .takings-tip strong { display: block; margin-bottom: 0.15rem; }
+        .takings-tip .row { display: flex; justify-content: space-between; gap: 0.75rem; }
+        .night-rows { display: grid; gap: 0.15rem; }
+        .night-row { padding: 0.55rem 0; border-bottom: 1px solid var(--border-subtle); }
+        .night-row:last-child { border-bottom: none; }
+        .night-row-top { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+        .night-row-name { font-weight: 600; font-size: 0.92rem; }
+        .night-row-name small { font-weight: normal; color: var(--ink-soft); }
+        .night-row-total { font-weight: 700; white-space: nowrap; }
+        .night-bar { display: flex; gap: 2px; height: 8px; margin: 0.3rem 0 0.25rem; }
+        .night-bar span { display: block; height: 100%; border-radius: 2px; min-width: 3px; }
+        .night-row-sub { font-size: 0.78rem; color: var(--ink-soft); }
+        .night-row-sub .warn { color: #8a5a00; font-weight: 600; }
+        .night-row.future { opacity: 0.55; }
+        .takings-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.5rem; }
+        .takings-table th, .takings-table td { padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--border-subtle); text-align: right; white-space: nowrap; }
+        .takings-table th:first-child, .takings-table td:first-child { text-align: left; white-space: normal; }
+        .takings-table tfoot td { font-weight: 700; border-bottom: none; }
+        .takings-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .takings-details { margin-top: 1rem; }
+        .takings-details summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--santa-green); }
+        .takings-uncounted { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; }
+        .takings-uncounted li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border-subtle); }
+        .takings-uncounted li span:last-child { white-space: nowrap; font-weight: 600; }
+        .stat-card.clickable { cursor: pointer; text-align: left; border: 0; font: inherit; color: inherit; width: 100%; }
+        .stat-card.clickable:hover { box-shadow: inset 0 0 0 2px var(--santa-green); }
+        .stat-card-split { font-size: 0.78rem; color: var(--ink-soft); margin-top: 0.2rem; line-height: 1.5; }
+        .stat-card-split span { white-space: nowrap; margin-right: 0.5rem; }
+
         /* Volunteers tab: compact table + action menu (2026-10-28) */
         .vol-toolbar { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.75rem 0 0.5rem; }
         .vol-toolbar input[type="search"] { flex: 1 1 14rem; min-width: 0; padding: 0.5rem 0.7rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 0.9rem; }
@@ -1249,6 +1309,7 @@
             </nav>
             <div class="admin-tabs tab-buttons">
                 <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
+                <button class="tab-btn" data-tab="takings">💷 Takings</button>
                 <button class="tab-btn" data-tab="routes">🗺️ Routes &amp; Streets</button>
                 <button class="tab-btn" data-tab="volunteers">👥 Volunteers<span class="tab-badge admin-hidden" id="pendingTabBadge"></span></button>
                 <button class="tab-btn" data-tab="search-activity">🔍 Search Activity</button>
@@ -1614,6 +1675,19 @@
             <div class="admin-card admin-hidden" id="tab-site-activity">
                 <p id="siteActivityLoading" class="admin-loading">Loading site activity...</p>
                 <div id="siteActivityContent"></div>
+            </div>
+
+            <!-- Takings: cash typed in per route night + Square card (volunteer
+                 Tap to Pay) and online (donation link) payments, synced from
+                 Square every 15 minutes by sync-square-takings.js. -->
+            <div class="admin-card admin-hidden" id="tab-takings">
+                <div class="takings-head">
+                    <label>Season <select id="takingsSeason"></select></label>
+                    <button type="button" class="admin-btn small" id="takingsSyncBtn">🔄 Refresh from Square</button>
+                </div>
+                <p class="takings-synced" id="takingsSynced"></p>
+                <p id="takingsLoading" class="admin-loading">Loading takings...</p>
+                <div id="takingsContent"></div>
             </div>
 
             <!-- QR Signs: tracked QR link visits per numbered street-sign
@@ -2161,23 +2235,39 @@
                 });
 
                 var volunteersWithoutShifts = adminData.volunteers.filter(function(v) { return v.shifts.length === 0; }).length;
-                var totalCash = allDates.reduce(function(sum, d) { return sum + (d.amountCollected || 0); }, 0);
+                // Cash for this campaign season (1 Aug - 31 Jul), to match the Takings tab.
+                var nowLondon = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+                var seasonStartYear = parseInt(nowLondon.slice(5, 7), 10) >= 8 ? parseInt(nowLondon.slice(0, 4), 10) : parseInt(nowLondon.slice(0, 4), 10) - 1;
+                var seasonFrom = seasonStartYear + '-08-01', seasonTo = (seasonStartYear + 1) + '-07-31';
+                var totalCash = allDates.reduce(function(sum, d) {
+                    return d.eventDate >= seasonFrom && d.eventDate <= seasonTo ? sum + (d.amountCollected || 0) : sum;
+                }, 0);
                 var totalCapacity = allDates.reduce(function(sum, d) { return sum + (d.volunteerCapacity || 0); }, 0);
                 var totalSignups = allDates.reduce(function(sum, d) { return sum + (d.signupCount || 0); }, 0);
                 var shiftsFilledPct = totalCapacity > 0 ? Math.round((totalSignups / totalCapacity) * 100) : 0;
 
                 [
                     ['Volunteers Without Shifts', volunteersWithoutShifts + ' / ' + adminData.volunteers.length, 'Need assignment'],
-                    ['Total Cash Collected', '£' + totalCash.toFixed(2), 'Across all events'],
+                    ['Total Raised', '£' + totalCash.toFixed(2), 'This season · tap for takings', 'statTotalRaised'],
                     ['Shifts Filled', shiftsFilledPct + '%', 'Of total capacity']
                 ].forEach(function(stat) {
-                    var card = document.createElement('div');
+                    var card = document.createElement(stat[3] ? 'button' : 'div');
                     card.className = 'stat-card';
                     card.innerHTML = '<div class="stat-card-value">' + escapeHtml(stat[1]) + '</div>' +
                         '<div>' + escapeHtml(stat[0]) + '</div>' +
+                        (stat[3] ? '<div class="stat-card-split">Cash so far &middot; loading card &amp; online&hellip;</div>' : '') +
                         '<div class="stat-card-label">' + escapeHtml(stat[2]) + '</div>';
+                    if (stat[3]) {
+                        card.type = 'button';
+                        card.id = stat[3];
+                        card.classList.add('clickable');
+                        card.onclick = function() { document.querySelector('.admin-tabs .tab-btn[data-tab="takings"]').click(); };
+                    }
                     container.appendChild(card);
                 });
+                // Re-fetch every time (a cash total may just have been saved).
+                if (takingsState.data) updateDashboardTakings();
+                loadTakings();
 
                 // Upcoming nights that still need volunteers; tap to jump to
                 // the night on the Routes tab.
@@ -5973,16 +6063,420 @@
                 if (e.key === 'Escape') closeAddVolunteerModal();
             });
 
+            // ---- Takings (cash + Square card/online) ----
+            // Report from admin-takings.js; all amounts arrive in pence.
+
+            var TAKINGS_ENDPOINT = '/.netlify/functions/admin-takings';
+            var CHANNELS = [
+                { key: 'cash', label: 'Cash (collection buckets)', short: 'Cash' },
+                { key: 'card', label: 'Card on the night (Tap to Pay)', short: 'Card' },
+                { key: 'online', label: 'Online (Donate link / QR)', short: 'Online' }
+            ];
+            var takingsState = { season: null, data: null, loading: null };
+
+            function money(p) {
+                return '£' + ((p || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function moneyShort(p) {
+                var pounds = (p || 0) / 100;
+                if (pounds >= 1000) return '£' + (pounds / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 }) + 'k';
+                return '£' + Math.round(pounds).toLocaleString('en-GB');
+            }
+
+            function shortDay(iso) {
+                return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+            }
+
+            function syncedAgo(iso) {
+                if (!iso) return 'Not synced from Square yet';
+                var mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+                var when = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+                return 'Square last synced ' + when + ' · updates every 15 minutes';
+            }
+
+            function loadTakings(season) {
+                var sel = document.getElementById('takingsSeason');
+                if (season == null && sel.value) season = parseInt(sel.value, 10);
+                var url = TAKINGS_ENDPOINT + (season ? '?season=' + season : '');
+                var loading = document.getElementById('takingsLoading');
+                if (!takingsState.data) loading.classList.remove('admin-hidden');
+                takingsState.loading = authedFetch(url).then(function(res) {
+                    return res.json().then(function(data) {
+                        if (!res.ok) throw new Error(data.error || 'Could not load takings');
+                        return data;
+                    });
+                }).then(function(data) {
+                    takingsState.data = data;
+                    loading.classList.add('admin-hidden');
+                    renderTakings();
+                    updateDashboardTakings();
+                    return data;
+                }).catch(function(err) {
+                    console.error('Error loading takings:', err);
+                    loading.textContent = "Couldn't load takings — please try refreshing.";
+                    loading.classList.remove('admin-hidden');
+                });
+                return takingsState.loading;
+            }
+
+            document.getElementById('takingsSeason').addEventListener('change', function(e) {
+                loadTakings(parseInt(e.target.value, 10));
+            });
+
+            document.getElementById('takingsSyncBtn').addEventListener('click', async function() {
+                var btn = this;
+                btn.disabled = true;
+                var label = btn.textContent;
+                btn.textContent = 'Refreshing…';
+                try {
+                    var res = await authedFetch(TAKINGS_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ op: 'sync' })
+                    });
+                    var data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Refresh failed');
+                    takingsState.data = data;
+                    document.getElementById('takingsSeason').value = String(data.seasonYear);
+                    renderTakings();
+                    updateDashboardTakings();
+                } catch (err) {
+                    alertTakings("Couldn't refresh from Square: " + err.message);
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                }
+            });
+
+            function alertTakings(msg) {
+                var c = document.getElementById('takingsContent');
+                var p = document.createElement('p');
+                p.className = 'takings-notice';
+                p.textContent = msg;
+                c.insertBefore(p, c.firstChild);
+            }
+
+            function sectionTitle(parent, text) {
+                var t = document.createElement('div');
+                t.className = 'dashboard-section-title';
+                t.textContent = text;
+                parent.appendChild(t);
+            }
+
+            function renderTakings() {
+                var data = takingsState.data;
+                if (!data) return;
+                var sel = document.getElementById('takingsSeason');
+                if (!sel.options.length) {
+                    for (var y = data.currentSeason; y >= data.currentSeason - 2; y--) {
+                        var opt = document.createElement('option');
+                        opt.value = y;
+                        opt.textContent = y + ' season';
+                        sel.appendChild(opt);
+                    }
+                }
+                sel.value = String(data.seasonYear);
+                document.getElementById('takingsSyncBtn').hidden = !data.squareConfigured || data.seasonYear !== data.currentSeason;
+                document.getElementById('takingsSynced').textContent = data.squareConfigured
+                    ? syncedAgo(data.syncedAt) + '. A night runs until 4am, so a 12:30am donation counts for the night before.'
+                    : '';
+
+                var c = document.getElementById('takingsContent');
+                c.innerHTML = '';
+                var t = data.totals;
+
+                if (!data.squareConfigured) {
+                    alertTakings('Square isn’t connected on this site (SQUARE_ACCESS_TOKEN), so only cash is shown.');
+                } else if (data.syncError) {
+                    alertTakings('Square refresh failed: ' + data.syncError + ' Showing the last synced figures.');
+                } else if (data.donationLink && !data.donationLink.found && data.seasonYear === data.currentSeason) {
+                    alertTakings('Couldn’t find the donation checkout link in Square, so online donations can’t be matched yet. Check "Not counted" below.');
+                }
+
+                // Headline + by channel
+                var hero = document.createElement('div');
+                hero.className = 'takings-hero';
+                hero.innerHTML = '<div class="takings-hero-label">Total raised — ' + data.seasonYear + ' season</div>' +
+                    '<div class="takings-hero-value">' + money(t.total) + '</div>';
+                c.appendChild(hero);
+
+                var rows = document.createElement('div');
+                rows.className = 'channel-rows';
+                var maxCh = Math.max(t.cash, t.card, t.online, 1);
+                CHANNELS.forEach(function(ch) {
+                    var v = t[ch.key];
+                    var pct = t.total > 0 ? Math.round((v / t.total) * 100) : 0;
+                    var sub = ch.key === 'cash'
+                        ? data.nights.filter(function(n) { return n.cashEntered; }).length + ' of ' + data.nights.length + ' nights entered'
+                        : (data.counts[ch.key] || 0) + ' payment' + (data.counts[ch.key] === 1 ? '' : 's');
+                    var row = document.createElement('div');
+                    row.innerHTML = '<div class="channel-row-top"><span><span class="swatch-dot ch-' + ch.key + '"></span>' + escapeHtml(ch.label) + '</span>' +
+                        '<span class="amt">' + money(v) + ' <small>(' + pct + '%)</small></span></div>' +
+                        '<div class="channel-track"><div class="channel-fill ch-' + ch.key + '" style="width:' + (v > 0 ? Math.max(1, (v / maxCh) * 100) : 0).toFixed(1) + '%"></div></div>' +
+                        '<div class="channel-row-sub">' + escapeHtml(sub) + '</div>';
+                    rows.appendChild(row);
+                });
+                c.appendChild(rows);
+                var fees = document.createElement('p');
+                fees.className = 'takings-fees';
+                fees.textContent = 'Square fees ' + money(t.fees) + (t.refunds ? ' · refunds ' + money(t.refunds) + ' (already taken off)' : '') +
+                    ' · ' + money(t.afterFees) + ' after fees';
+                c.appendChild(fees);
+
+                // Running total
+                sectionTitle(c, '📈 Running total');
+                renderTakingsChart(c, data);
+
+                // By night
+                sectionTitle(c, '🌙 By night');
+                renderTakingsNights(c, data);
+
+                // Table view + export (also the accessible, colour-free view)
+                var det = document.createElement('details');
+                det.className = 'takings-details';
+                det.innerHTML = '<summary>Table view &amp; export</summary>';
+                det.appendChild(takingsTable(data));
+                var exp = document.createElement('button');
+                exp.type = 'button';
+                exp.className = 'admin-btn small';
+                exp.style.marginTop = '0.6rem';
+                exp.innerHTML = '&#11015; Export CSV';
+                exp.onclick = function() { exportTakingsCsv(data); };
+                det.appendChild(exp);
+                c.appendChild(det);
+
+                // Not counted
+                if (data.uncountedCount) {
+                    var nc = document.createElement('details');
+                    nc.className = 'takings-details';
+                    nc.innerHTML = '<summary>Not counted: ' + data.uncountedCount + ' other Square payment' + (data.uncountedCount === 1 ? '' : 's') + ' (' + money(data.uncountedTotal) + ')</summary>' +
+                        '<p class="channel-row-sub" style="margin:0.4rem 0 0">Other payments in the Square account this season that weren’t taken by a portal volunteer or through the donation link (e.g. other group sales, or card payments taken by the account owner). If any of these are Santa money, the item name needs adding to the donation list.</p>';
+                    var ul = document.createElement('ul');
+                    ul.className = 'takings-uncounted';
+                    data.uncounted.forEach(function(u) {
+                        var li = document.createElement('li');
+                        var when = new Date(u.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+                        li.innerHTML = '<span>' + escapeHtml(when) + ' — ' + escapeHtml(u.item || u.product || 'Square payment') + '</span><span>' + money(u.amount) + '</span>';
+                        ul.appendChild(li);
+                    });
+                    nc.appendChild(ul);
+                    c.appendChild(nc);
+                }
+            }
+
+            function niceCeil(v) {
+                if (v <= 0) return 1;
+                var pow = Math.pow(10, Math.floor(Math.log10(v)));
+                var steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+                for (var i = 0; i < steps.length; i++) if (steps[i] * pow >= v) return steps[i] * pow;
+                return 10 * pow;
+            }
+
+            function renderTakingsChart(container, data) {
+                var daily = data.daily;
+                if (!daily.length) {
+                    var empty = document.createElement('p');
+                    empty.className = 'no-match-empty';
+                    empty.textContent = 'Nothing raised yet this season.';
+                    container.appendChild(empty);
+                    return;
+                }
+                // Cumulative per channel, stacked: cash at the bottom.
+                var cum = { cash: 0, card: 0, online: 0 };
+                var pts = daily.map(function(d) {
+                    cum.cash += d.cash; cum.card += d.card; cum.online += d.online;
+                    return { date: d.date, cash: cum.cash, card: cum.card, online: cum.online, day: d };
+                });
+                var top = pts[pts.length - 1];
+                var yMax = niceCeil((top.cash + top.card + top.online) / 100) * 100;
+                // Drawn at the container's real width so labels stay readable
+                // on a phone (the tab re-renders when opened, so it's visible).
+                var W = Math.max(300, Math.min(900, Math.round(container.clientWidth || 720)));
+                var H = W < 520 ? 190 : 240, padL = 44, padR = 10, padT = 10, padB = 26;
+                var plotW = W - padL - padR, plotH = H - padT - padB;
+                var n = pts.length;
+                function x(i) { return padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW); }
+                function y(v) { return padT + plotH - (v / yMax) * plotH; }
+                function band(lowFn, highFn) {
+                    var upper = pts.map(function(p, i) { return x(i).toFixed(1) + ',' + y(highFn(p)).toFixed(1); });
+                    var lower = pts.map(function(p, i) { return x(i).toFixed(1) + ',' + y(lowFn(p)).toFixed(1); }).reverse();
+                    if (n === 1) { // a single day: draw it as a thin column
+                        var xa = (x(0) - 6).toFixed(1), xb = (x(0) + 6).toFixed(1);
+                        return 'M' + xa + ',' + y(highFn(pts[0])).toFixed(1) + ' L' + xb + ',' + y(highFn(pts[0])).toFixed(1) +
+                            ' L' + xb + ',' + y(lowFn(pts[0])).toFixed(1) + ' L' + xa + ',' + y(lowFn(pts[0])).toFixed(1) + ' Z';
+                    }
+                    return 'M' + upper.join(' L') + ' L' + lower.join(' L') + ' Z';
+                }
+                var parts = ['<svg class="takings-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Running total raised this season, stacked by cash, card and online">'];
+                var t = 'font-size="11" style="fill:var(--ink-soft)"';
+                [0, 0.5, 1].forEach(function(f) {
+                    var yy = y(yMax * f).toFixed(1);
+                    parts.push('<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" style="stroke:var(--border-subtle)" stroke-width="1"/>');
+                    parts.push('<text x="' + (padL - 6) + '" y="' + (Number(yy) + 4) + '" text-anchor="end" ' + t + '>' + moneyShort(yMax * f) + '</text>');
+                });
+                var cashFn = function(p) { return p.cash; };
+                var cardFn = function(p) { return p.cash + p.card; };
+                var allFn = function(p) { return p.cash + p.card + p.online; };
+                var zero = function() { return 0; };
+                parts.push('<path d="' + band(zero, cashFn) + '" style="fill:var(--ch-cash);stroke:var(--surface)" stroke-width="2" stroke-linejoin="round"/>');
+                parts.push('<path d="' + band(cashFn, cardFn) + '" style="fill:var(--ch-card);stroke:var(--surface)" stroke-width="2" stroke-linejoin="round"/>');
+                parts.push('<path d="' + band(cardFn, allFn) + '" style="fill:var(--ch-online);stroke:var(--surface)" stroke-width="2" stroke-linejoin="round"/>');
+                // Route nights as small ticks on the axis.
+                var nightSet = {};
+                data.nights.forEach(function(nn) { nightSet[nn.date] = true; });
+                pts.forEach(function(p, i) {
+                    if (nightSet[p.date]) parts.push('<line x1="' + x(i).toFixed(1) + '" y1="' + (padT + plotH + 2) + '" x2="' + x(i).toFixed(1) + '" y2="' + (padT + plotH + 7) + '" style="stroke:var(--ink-soft)" stroke-width="2" stroke-linecap="round"/>');
+                });
+                parts.push('<text x="' + padL + '" y="' + (H - 6) + '" ' + t + '>' + escapeHtml(shortDay(pts[0].date)) + '</text>');
+                if (n > 1) parts.push('<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" ' + t + '>' + escapeHtml(shortDay(top.date)) + '</text>');
+                parts.push('<line class="takings-cross" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + plotH) + '" style="stroke:var(--ink-soft);visibility:hidden" stroke-width="1"/>');
+                parts.push('<rect class="takings-hit" x="' + padL + '" y="0" width="' + plotW + '" height="' + (padT + plotH) + '" fill="transparent"/>');
+                parts.push('</svg>');
+
+                var wrap = document.createElement('div');
+                wrap.className = 'takings-chart-wrap';
+                wrap.innerHTML = parts.join('');
+                var tip = document.createElement('div');
+                tip.className = 'takings-tip';
+                tip.hidden = true;
+                wrap.appendChild(tip);
+                container.appendChild(wrap);
+
+                var svg = wrap.querySelector('svg');
+                var cross = svg.querySelector('.takings-cross');
+                function show(evt) {
+                    var r = svg.getBoundingClientRect();
+                    var sx = ((evt.clientX - r.left) / r.width) * W;
+                    var i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((sx - padL) / plotW) * (n - 1))));
+                    var p = pts[i];
+                    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i));
+                    cross.style.visibility = 'visible';
+                    var dayTotal = p.day.cash + p.day.card + p.day.online;
+                    tip.innerHTML = '<strong>' + escapeHtml(shortDay(p.date)) + (nightSet[p.date] ? ' · route night' : '') + '</strong>' +
+                        '<div class="row"><span>Running total</span><span>' + money(p.cash + p.card + p.online) + '</span></div>' +
+                        '<div class="row"><span>Raised this day</span><span>' + money(dayTotal) + '</span></div>' +
+                        CHANNELS.map(function(ch) {
+                            return '<div class="row"><span><span class="swatch-dot ch-' + ch.key + '"></span>' + ch.short + '</span><span>' + money(p.day[ch.key]) + '</span></div>';
+                        }).join('');
+                    tip.hidden = false;
+                    var px = (x(i) / W) * r.width;
+                    var tw = tip.offsetWidth;
+                    tip.style.left = Math.max(0, Math.min(r.width - tw, px + 12 > r.width - tw ? px - tw - 12 : px + 12)) + 'px';
+                    tip.style.top = '4px';
+                }
+                function hide() { tip.hidden = true; cross.style.visibility = 'hidden'; }
+                svg.addEventListener('pointermove', show);
+                svg.addEventListener('pointerdown', show);
+                svg.addEventListener('pointerleave', hide);
+
+                var legend = document.createElement('div');
+                legend.className = 'takings-legend';
+                legend.innerHTML = CHANNELS.map(function(ch) {
+                    return '<span><span class="swatch-dot ch-' + ch.key + '"></span>' + ch.short + ' ' + money(top[ch.key]) + '</span>';
+                }).join('') + '<span>| = route night</span>';
+                container.appendChild(legend);
+            }
+
+            function renderTakingsNights(container, data) {
+                var list = document.createElement('div');
+                list.className = 'night-rows';
+                var today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+                var maxNight = Math.max.apply(null, data.nights.map(function(nn) { return nn.total; }).concat([1]));
+                function row(title, small, r, future, cashNote) {
+                    var el = document.createElement('div');
+                    el.className = 'night-row' + (future ? ' future' : '');
+                    var segs = CHANNELS.filter(function(ch) { return r[ch.key] > 0; }).map(function(ch) {
+                        return '<span class="ch-' + ch.key + '" style="width:' + ((r[ch.key] / maxNight) * 100).toFixed(2) + '%" title="' + ch.short + ' ' + money(r[ch.key]) + '"></span>';
+                    }).join('');
+                    var bits = future && !r.total ? ['Upcoming'] : CHANNELS.filter(function(ch) { return ch.key in r; }).map(function(ch) { return ch.short + ' ' + money(r[ch.key]); });
+                    el.innerHTML = '<div class="night-row-top"><span class="night-row-name">' + escapeHtml(title) + (small ? ' <small>' + escapeHtml(small) + '</small>' : '') + '</span>' +
+                        '<span class="night-row-total">' + money(r.total) + '</span></div>' +
+                        (segs ? '<div class="night-bar">' + segs + '</div>' : '') +
+                        '<div class="night-row-sub">' + escapeHtml(bits.join(' · ')) + (cashNote ? ' · <span class="warn">' + cashNote + '</span>' : '') + '</div>';
+                    list.appendChild(el);
+                }
+                if (!data.nights.length) {
+                    var p = document.createElement('p');
+                    p.className = 'no-match-empty';
+                    p.textContent = 'No route nights in this season.';
+                    container.appendChild(p);
+                }
+                data.nights.forEach(function(nn) {
+                    var future = nn.date > today;
+                    var note = !future && !nn.cashEntered ? 'cash not entered' : '';
+                    row(shortDay(nn.date), nn.routes.join(' + '), nn, future, note);
+                });
+                if (data.betweenNights.length) {
+                    var b = { card: 0, online: 0, total: data.betweenTotal };
+                    data.betweenNights.forEach(function(d) { b.card += d.card; b.online += d.online; });
+                    row('Between nights', data.betweenNights.length + ' day' + (data.betweenNights.length === 1 ? '' : 's') + ' with no route', b, false, '');
+                }
+                container.appendChild(list);
+            }
+
+            function takingsTable(data) {
+                var wrap = document.createElement('div');
+                wrap.className = 'takings-table-scroll';
+                var rows = data.nights.map(function(nn) {
+                    return '<tr><td>' + escapeHtml(shortDay(nn.date) + ' — ' + nn.routes.join(' + ')) + '</td><td>' + (nn.cashEntered ? money(nn.cash) : '—') +
+                        '</td><td>' + money(nn.card) + '</td><td>' + money(nn.online) + '</td><td>' + money(nn.total) + '</td></tr>';
+                });
+                data.betweenNights.forEach(function(d) {
+                    rows.push('<tr><td>' + escapeHtml(shortDay(d.date)) + ' — between nights</td><td>—</td><td>' + money(d.card) + '</td><td>' + money(d.online) + '</td><td>' + money(d.total) + '</td></tr>');
+                });
+                var t = data.totals;
+                wrap.innerHTML = '<table class="takings-table"><thead><tr><th>Night</th><th>Cash</th><th>Card</th><th>Online</th><th>Total</th></tr></thead><tbody>' +
+                    rows.join('') + '</tbody><tfoot><tr><td>Season total</td><td>' + money(t.cash) + '</td><td>' + money(t.card) + '</td><td>' + money(t.online) + '</td><td>' + money(t.total) + '</td></tr></tfoot></table>';
+                return wrap;
+            }
+
+            function exportTakingsCsv(data) {
+                var pounds = function(p) { return ((p || 0) / 100).toFixed(2); };
+                var lines = [['Date', 'Route', 'Cash', 'Card (Tap to Pay)', 'Online', 'Total'].join(',')];
+                var cell = function(v) { var s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+                data.nights.forEach(function(nn) {
+                    lines.push([nn.date, nn.routes.join(' + '), nn.cashEntered ? pounds(nn.cash) : '', pounds(nn.card), pounds(nn.online), pounds(nn.total)].map(cell).join(','));
+                });
+                data.betweenNights.forEach(function(d) {
+                    lines.push([d.date, 'Between nights', '', pounds(d.card), pounds(d.online), pounds(d.total)].map(cell).join(','));
+                });
+                var t = data.totals;
+                lines.push(['', 'Season total', pounds(t.cash), pounds(t.card), pounds(t.online), pounds(t.total)].map(cell).join(','));
+                lines.push(['', 'Square fees', '', '', '', pounds(t.fees)].map(cell).join(','));
+                var blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'santa-takings-' + data.seasonYear + '.csv';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+            }
+
+            // Dashboard "Total raised" card: shows the cash figure straight
+            // away, then the full split once the takings report arrives.
+            function updateDashboardTakings() {
+                var card = document.getElementById('statTotalRaised');
+                var data = takingsState.data;
+                if (!card || !data || data.seasonYear !== data.currentSeason) return;
+                var t = data.totals;
+                card.querySelector('.stat-card-value').textContent = money(t.total);
+                card.querySelector('.stat-card-split').innerHTML = CHANNELS.map(function(ch) {
+                    return '<span><span class="swatch-dot ch-' + ch.key + '"></span>' + ch.short + ' ' + money(t[ch.key]) + '</span>';
+                }).join('');
+            }
+
             // ---- Tabs ----
 
             document.querySelectorAll('.admin-tabs .tab-btn').forEach(function(btn) {
                 btn.addEventListener('click', function() {
                     document.querySelectorAll('.admin-tabs .tab-btn').forEach(function(b) { b.classList.remove('active'); });
                     btn.classList.add('active');
-                    ['dashboard', 'routes', 'volunteers', 'search-activity', 'site-activity', 'qr-signs'].forEach(function(tab) {
+                    ['dashboard', 'takings', 'routes', 'volunteers', 'search-activity', 'site-activity', 'qr-signs'].forEach(function(tab) {
                         document.getElementById('tab-' + tab).classList.toggle('admin-hidden', tab !== btn.dataset.tab);
                     });
                     if (btn.dataset.tab === 'qr-signs') loadQrSigns();
+                    if (btn.dataset.tab === 'takings') loadTakings();
                     syncSectionSwitch();
                 });
             });

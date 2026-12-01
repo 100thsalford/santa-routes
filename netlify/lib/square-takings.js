@@ -1,0 +1,330 @@
+// Square takings: copies the season's Santa Sleigh card/online payments out
+// of Square into Netlify Blobs, and turns them (plus the cash totals typed
+// in per route night) into the admin Takings report.
+//
+// What counts (everything else in the group's Square account is ignored):
+//   card    -- taken in person by a volunteer team member: one created from
+//              the portal (reference_id "santa-volunteer-<id>"), or any id
+//              ever stored in volunteers.square_team_member_id (kept in the
+//              blob config, so revoking someone's access doesn't drop their
+//              past payments).
+//   online  -- paid through the donation checkout link (the homepage Donate
+//              button + the volunteer-portal QR code). Matched by the order's
+//              item name, read from the payment link itself; extra names can
+//              be added with SQUARE_DONATION_ITEM_NAMES (comma-separated).
+//
+// Each payment is filed under a "night": its London date, with the day
+// ending at 4am, so a 12:30am donation counts for the night before.
+// "Raised" = amount minus refunds. Square's fees are reported separately.
+//
+// Stored in Blobs (store 'square-takings', keys prefixed by squareEnvKey()
+// so sandbox/staging data never mixes with the real account) rather than
+// Postgres: the 15-minute sync then never wakes the database. Only amounts,
+// times, channel and team member id are kept -- no card or buyer details.
+
+import { getStore } from '@netlify/blobs';
+import { squareFetch, squareEnvKey, squareConfigured } from './square.js';
+
+const STORE_NAME = 'square-takings';
+export const DAY_ENDS_AT_HOUR = 4;
+export const DEFAULT_DONATION_LINK_ID = 'E4KKJFETD5BQZJYHETXWV6S2';
+const VOLUNTEER_REF_PREFIX = 'santa-volunteer-';
+const UNCOUNTED_LIST_MAX = 50;
+
+function store(blobStore) {
+  return blobStore || getStore(STORE_NAME);
+}
+
+function key(name) {
+  return squareEnvKey() + '/' + name;
+}
+
+// ---- Dates ----
+
+function londonDate(d) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(d); // YYYY-MM-DD
+}
+
+// London date a payment belongs to, with the day rolling over at 4am.
+export function nightDateFor(isoTime) {
+  const t = new Date(isoTime).getTime();
+  return londonDate(new Date(t - DAY_ENDS_AT_HOUR * 3600000));
+}
+
+// Campaign season = 1 Aug to 31 Jul, named by its starting year.
+export function seasonYearFor(dateStr) {
+  const [y, m] = String(dateStr).split('-').map(Number);
+  return m >= 8 ? y : y - 1;
+}
+
+export function seasonBounds(seasonYear) {
+  return { from: seasonYear + '-08-01', to: (seasonYear + 1) + '-07-31' };
+}
+
+// ---- Classification ----
+
+function norm(s) {
+  return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function pence(money) {
+  return money && Number.isFinite(Number(money.amount)) ? Number(money.amount) : 0;
+}
+
+// 'card' | 'online' | null (not a Santa Sleigh payment).
+export function classifyPayment(p, { volunteerMemberIds, donationItemNames, orderItemNames }) {
+  if (!p || p.status !== 'COMPLETED') return null;
+  if (p.team_member_id && volunteerMemberIds.has(p.team_member_id)) return 'card';
+  const names = (p.order_id && orderItemNames.get(p.order_id)) || [];
+  if (names.some((n) => donationItemNames.has(norm(n)))) return 'online';
+  return null;
+}
+
+// The compact record we keep per payment.
+export function toRecord(p, channel, orderItemNames) {
+  const rec = {
+    id: p.id,
+    at: p.created_at,
+    night: nightDateFor(p.created_at),
+    channel,
+    amount: pence(p.amount_money),
+    refunded: pence(p.refunded_money),
+    fee: (p.processing_fee || []).reduce((s, f) => s + pence(f.amount_money), 0)
+  };
+  if (channel === 'card' && p.team_member_id) rec.tm = p.team_member_id;
+  if (!channel) {
+    // Only for the "Not counted" check list, so a mismatch can be spotted.
+    rec.product = (p.application_details && p.application_details.square_product) || p.source_type || null;
+    const names = (p.order_id && orderItemNames.get(p.order_id)) || [];
+    if (names.length) rec.item = String(names[0]).slice(0, 80);
+  }
+  return rec;
+}
+
+export function raisedPence(records) {
+  return records.filter((r) => r.channel).reduce((s, r) => s + r.amount - r.refunded, 0);
+}
+
+// ---- Square reads ----
+
+async function listPayments(beginTime, endTime) {
+  const out = [];
+  let cursor;
+  do {
+    const q = new URLSearchParams({ begin_time: beginTime, end_time: endTime, sort_order: 'ASC', limit: '100' });
+    if (cursor) q.set('cursor', cursor);
+    const data = await squareFetch('/v2/payments?' + q.toString(), 'GET');
+    out.push(...(data.payments || []));
+    cursor = data.cursor;
+  } while (cursor && out.length < 20000);
+  return out;
+}
+
+async function volunteerTeamMemberIds() {
+  const ids = [];
+  let cursor;
+  do {
+    const data = await squareFetch('/v2/team-members/search', 'POST', { limit: 200, cursor });
+    for (const m of data.team_members || []) {
+      if (String(m.reference_id || '').startsWith(VOLUNTEER_REF_PREFIX)) ids.push(m.id);
+    }
+    cursor = data.cursor;
+  } while (cursor);
+  return ids;
+}
+
+function lineItemNames(order) {
+  return ((order && order.line_items) || []).map((li) => li.name).filter(Boolean);
+}
+
+// Item names on the donation link's own order, e.g. "Donation".
+async function donationLinkItemNames(linkId) {
+  let cursor;
+  do {
+    const q = new URLSearchParams({ limit: '100' });
+    if (cursor) q.set('cursor', cursor);
+    const data = await squareFetch('/v2/online-checkout/payment-links?' + q.toString(), 'GET');
+    for (const link of data.payment_links || []) {
+      const urls = [link.url, link.long_url].filter(Boolean).join(' ');
+      if (link.id === linkId || urls.includes(linkId)) {
+        const names = [];
+        if (link.order_id) {
+          const o = await squareFetch('/v2/orders/' + encodeURIComponent(link.order_id), 'GET');
+          names.push(...lineItemNames(o.order));
+        }
+        return { found: true, names };
+      }
+    }
+    cursor = data.cursor;
+  } while (cursor);
+  return { found: false, names: [] };
+}
+
+async function orderItemNamesFor(orderIds) {
+  const map = new Map();
+  for (let i = 0; i < orderIds.length; i += 100) {
+    const data = await squareFetch('/v2/orders/batch-retrieve', 'POST', { order_ids: orderIds.slice(i, i + 100) });
+    for (const o of data.orders || []) map.set(o.id, lineItemNames(o));
+  }
+  return map;
+}
+
+// ---- Sync ----
+
+export async function readConfig(blobStore) {
+  return (await store(blobStore).get(key('config'), { type: 'json' })) || { knownMemberIds: [] };
+}
+
+// Remembers every volunteer team member id we've seen (from the database,
+// passed in by admin-takings), so revoking access later keeps their
+// payments counted. Returns the merged list.
+export async function rememberMemberIds(ids, blobStore) {
+  const config = await readConfig(blobStore);
+  const merged = Array.from(new Set([...(config.knownMemberIds || []), ...ids.filter(Boolean)])).sort();
+  if (merged.length !== (config.knownMemberIds || []).length) {
+    await store(blobStore).setJSON(key('config'), { ...config, knownMemberIds: merged });
+  }
+  return merged;
+}
+
+export async function readSeason(seasonYear, blobStore) {
+  return store(blobStore).get(key('season-' + seasonYear), { type: 'json' });
+}
+
+export async function readSummary(blobStore) {
+  return store(blobStore).get(key('summary'), { type: 'json' });
+}
+
+// Re-reads the whole season from Square (a few hundred payments at most, so
+// a full pass is cheap) -- that also picks up late refunds, fees and
+// payments taken offline, which Square can report up to 72 hours late.
+// Returns { changed, summary }; `changed` = the public total moved.
+export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
+  if (!squareConfigured()) throw new Error('Square is not connected (SQUARE_ACCESS_TOKEN is not set)');
+  const seasonYear = seasonYearFor(londonDate(now));
+  const config = await readConfig(blobStore);
+
+  const linkId = process.env.SQUARE_DONATION_LINK_ID || DEFAULT_DONATION_LINK_ID;
+  const extraNames = String(process.env.SQUARE_DONATION_ITEM_NAMES || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  // Season window in UTC, with an hour's margin either side for BST.
+  const [payments, memberIds, link] = await Promise.all([
+    listPayments(seasonYear + '-07-31T22:00:00Z', (seasonYear + 1) + '-08-01T05:00:00Z'),
+    volunteerTeamMemberIds(),
+    donationLinkItemNames(linkId).catch((err) => {
+      console.error('square-takings: payment link lookup failed:', err.message);
+      return { found: false, names: [], error: err.message };
+    })
+  ]);
+
+  const volunteerMemberIds = new Set([...memberIds, ...(config.knownMemberIds || [])]);
+  const donationItemNames = new Set([...link.names, ...extraNames].map(norm));
+
+  const completed = payments.filter((p) => p.status === 'COMPLETED');
+  const needOrders = Array.from(new Set(completed
+    .filter((p) => p.order_id && !(p.team_member_id && volunteerMemberIds.has(p.team_member_id)))
+    .map((p) => p.order_id)));
+  const orderItemNames = await orderItemNamesFor(needOrders);
+
+  const { from, to } = seasonBounds(seasonYear);
+  const ctx = { volunteerMemberIds, donationItemNames, orderItemNames };
+  const records = completed
+    .map((p) => toRecord(p, classifyPayment(p, ctx), orderItemNames))
+    .filter((r) => r.night >= from && r.night <= to);
+
+  const syncedAt = now.toISOString();
+  const squareRaised = raisedPence(records);
+  const previous = await readSummary(blobStore);
+
+  await store(blobStore).setJSON(key('season-' + seasonYear), {
+    seasonYear, syncedAt, records,
+    donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) }
+  });
+  const summary = { seasonYear, squareRaised, syncedAt };
+  await store(blobStore).setJSON(key('summary'), summary);
+
+  const changed = !previous || previous.seasonYear !== seasonYear || previous.squareRaised !== squareRaised;
+  return { changed, summary };
+}
+
+// ---- Report ----
+
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// nights: [{ date, routeName, cash (pence, or null = not entered) }]
+// All amounts in the result are pence.
+export function buildTakingsReport({ seasonYear, records, nights, today, syncedAt, donationLink }) {
+  const counted = records.filter((r) => r.channel);
+  const byNight = new Map();
+  for (const n of nights) {
+    if (!byNight.has(n.date)) byNight.set(n.date, { date: n.date, routes: [], cash: 0, cashEntered: false, card: 0, online: 0 });
+    const row = byNight.get(n.date);
+    row.routes.push(n.routeName);
+    if (n.cash != null) { row.cash += n.cash; row.cashEntered = true; }
+  }
+
+  const between = new Map();
+  const counts = { card: 0, online: 0 };
+  for (const r of counted) {
+    const v = r.amount - r.refunded;
+    counts[r.channel]++;
+    let row = byNight.get(r.night);
+    if (!row) {
+      if (!between.has(r.night)) between.set(r.night, { date: r.night, card: 0, online: 0 });
+      row = between.get(r.night);
+    }
+    row[r.channel] += v;
+  }
+
+  const nightRows = Array.from(byNight.values()).sort((a, b) => (a.date < b.date ? -1 : 1));
+  nightRows.forEach((n) => { n.total = n.cash + n.card + n.online; });
+  const betweenRows = Array.from(between.values()).sort((a, b) => (a.date < b.date ? -1 : 1));
+  betweenRows.forEach((n) => { n.total = n.card + n.online; });
+
+  const totals = { cash: 0, card: 0, online: 0, fees: 0, refunds: 0 };
+  nightRows.forEach((n) => { totals.cash += n.cash; totals.card += n.card; totals.online += n.online; });
+  betweenRows.forEach((n) => { totals.card += n.card; totals.online += n.online; });
+  counted.forEach((r) => { totals.fees += r.fee; totals.refunds += r.refunded; });
+  totals.total = totals.cash + totals.card + totals.online;
+  totals.afterFees = totals.total - totals.fees;
+  const betweenTotal = betweenRows.reduce((s, n) => s + n.total, 0);
+
+  // Day-by-day series for the running-total chart: every day from the first
+  // takings to today (or the last night, if that's later), cash on its night.
+  const perDay = new Map();
+  const bump = (date, ch, v) => {
+    if (!perDay.has(date)) perDay.set(date, { cash: 0, card: 0, online: 0 });
+    perDay.get(date)[ch] += v;
+  };
+  nightRows.forEach((n) => { if (n.cash) bump(n.date, 'cash', n.cash); });
+  counted.forEach((r) => bump(r.night, r.channel, r.amount - r.refunded));
+  const days = Array.from(perDay.keys()).sort();
+  const daily = [];
+  if (days.length) {
+    const lastNight = nightRows.length ? nightRows[nightRows.length - 1].date : days[days.length - 1];
+    let end = today < lastNight ? today : lastNight;
+    if (end < days[days.length - 1]) end = days[days.length - 1];
+    let running = 0;
+    for (let d = days[0]; d <= end && daily.length < 400; d = addDays(d, 1)) {
+      const v = perDay.get(d) || { cash: 0, card: 0, online: 0 };
+      running += v.cash + v.card + v.online;
+      daily.push({ date: d, cash: v.cash, card: v.card, online: v.online, cumulative: running });
+    }
+  }
+
+  const uncountedAll = records.filter((r) => !r.channel);
+  const uncounted = uncountedAll.slice(-UNCOUNTED_LIST_MAX).reverse()
+    .map((r) => ({ at: r.at, amount: r.amount - r.refunded, product: r.product || null, item: r.item || null }));
+
+  return {
+    seasonYear, syncedAt: syncedAt || null, dayEndsAtHour: DAY_ENDS_AT_HOUR,
+    totals, counts, nights: nightRows, betweenNights: betweenRows, betweenTotal, daily,
+    uncounted, uncountedCount: uncountedAll.length,
+    uncountedTotal: uncountedAll.reduce((s, r) => s + r.amount - r.refunded, 0),
+    donationLink: donationLink || null
+  };
+}
