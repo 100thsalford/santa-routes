@@ -6259,7 +6259,9 @@
                     data.uncounted.forEach(function(u) {
                         var li = document.createElement('li');
                         var when = new Date(u.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-                        li.innerHTML = '<span>' + escapeHtml(when) + ' — ' + escapeHtml(u.item || u.product || 'Square payment') + '</span><span>' + money(u.amount) + '</span>';
+                        li.innerHTML = '<span>' + escapeHtml(when) + ' — ' + escapeHtml(u.item || u.product || 'Square payment') +
+                            (u.why ? '<br><small style="color:var(--ink-soft)">' + escapeHtml(u.why) + '</small>' : '') +
+                            '</span><span>' + money(u.amount) + '</span>';
                         ul.appendChild(li);
                     });
                     nc.appendChild(ul);

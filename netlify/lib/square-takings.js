@@ -85,13 +85,20 @@ function pence(money) {
 // 'card' | 'online' | null (not a Santa Sleigh payment).
 // orderItems: Map(order id -> [{ name, variationId }]).
 // santaVariationIds: catalog variation ids of items in a Santa category.
-export function classifyPayment(p, { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds }) {
+// santaItemNames: names of items in a Santa category (matched as a backstop
+// to the variation id, e.g. for an item recreated since the sale).
+export function isSantaLine(li, santaVariationIds, santaItemNames) {
+  return !!((li.variationId && santaVariationIds && santaVariationIds.has(li.variationId)) ||
+    (li.name && santaItemNames && santaItemNames.has(norm(li.name))));
+}
+
+export function classifyPayment(p, { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds, santaItemNames }) {
   if (!p || p.status !== 'COMPLETED') return null;
   if (p.team_member_id && volunteerMemberIds.has(p.team_member_id)) return 'card';
   const items = (p.order_id && orderItems.get(p.order_id)) || [];
   if (items.some((li) => donationItemNames.has(norm(li.name)))) return 'online';
   const product = p.application_details && p.application_details.square_product;
-  if (items.some((li) => li.variationId && santaVariationIds && santaVariationIds.has(li.variationId))) {
+  if (items.some((li) => isSantaLine(li, santaVariationIds, santaItemNames))) {
     return ONLINE_PRODUCTS.has(product) ? 'online' : 'card';
   }
   // Taken by the account owner: counts unless it's only for other
@@ -104,7 +111,19 @@ export function classifyPayment(p, { volunteerMemberIds, ownerMemberIds, donatio
 }
 
 // The compact record we keep per payment.
-export function toRecord(p, channel, orderItems) {
+// Plain-English reason a payment wasn't counted, for the "Not counted" list.
+export function uncountedReason(p, { ownerMemberIds, volunteerMemberIds }) {
+  if (!p.order_id) return 'no item details from Square';
+  const product = p.application_details && p.application_details.square_product;
+  const who = !p.team_member_id ? '' :
+    ownerMemberIds && ownerMemberIds.has(p.team_member_id) ? 'taken by you' :
+    volunteerMemberIds && volunteerMemberIds.has(p.team_member_id) ? 'taken by a portal volunteer' :
+    'taken by a team member who isn\u2019t a portal volunteer';
+  const where = ONLINE_PRODUCTS.has(product) ? 'online sale' : '';
+  return ['item not in a Santa Sleigh category', who, where].filter(Boolean).join(' · ');
+}
+
+export function toRecord(p, channel, orderItems, ctx) {
   const rec = {
     id: p.id,
     at: p.created_at,
@@ -120,6 +139,7 @@ export function toRecord(p, channel, orderItems) {
     rec.product = (p.application_details && p.application_details.square_product) || p.source_type || null;
     const items = (p.order_id && orderItems.get(p.order_id)) || [];
     if (items.length) rec.item = String(items[0].name || '').slice(0, 80) || undefined;
+    if (ctx) rec.why = uncountedReason(p, ctx);
   }
   return rec;
 }
@@ -232,6 +252,29 @@ function itemCategoryIds(item) {
   return ids;
 }
 
+// Every live item in a Santa category: { variationIds, itemNames }.
+// Reads the whole item list (a small catalogue), so it doesn't depend on
+// Square returning parent items alongside variations.
+export async function santaCatalogItems(categoryIds) {
+  const variationIds = new Set();
+  const itemNames = new Set();
+  if (!categoryIds.size) return { variationIds, itemNames };
+  let cursor;
+  do {
+    const q = new URLSearchParams({ types: 'ITEM' });
+    if (cursor) q.set('cursor', cursor);
+    const data = await squareFetch('/v2/catalog/list?' + q.toString(), 'GET');
+    for (const item of data.objects || []) {
+      if (item.type !== 'ITEM' || !itemCategoryIds(item).some((id) => categoryIds.has(id))) continue;
+      variationIds.add(item.id);
+      if (item.item_data && item.item_data.name) itemNames.add(norm(item.item_data.name));
+      for (const v of (item.item_data && item.item_data.variations) || []) variationIds.add(v.id);
+    }
+    cursor = data.cursor;
+  } while (cursor);
+  return { variationIds, itemNames };
+}
+
 // Which of these catalog variation ids belong to an item in a Santa
 // category. Deleted items are included, so last month's sales still count
 // after an item is tidied away.
@@ -247,6 +290,14 @@ export async function santaVariationsAmong(variationIds, categoryIds) {
     const items = new Map();
     for (const o of [...(data.objects || []), ...(data.related_objects || [])]) {
       if (o.type === 'ITEM') items.set(o.id, o);
+    }
+    // Parent items Square didn't send alongside: fetch them directly.
+    const missing = Array.from(new Set((data.objects || [])
+      .map((o) => o.type === 'ITEM_VARIATION' && o.item_variation_data && o.item_variation_data.item_id)
+      .filter((id) => id && !items.has(id))));
+    if (missing.length) {
+      const more = await squareFetch('/v2/catalog/batch-retrieve', 'POST', { object_ids: missing, include_deleted_objects: true });
+      for (const o of more.objects || []) if (o.type === 'ITEM') items.set(o.id, o);
     }
     for (const o of data.objects || []) {
       // An order line can point at the item itself or at one of its variations.
@@ -325,8 +376,14 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   const variationIds = Array.from(new Set(Array.from(orderItems.values()).flat().map((li) => li.variationId).filter(Boolean)));
   let catalogError = categories.error;
   let santaVariationIds = new Set();
+  let santaItemNames = new Set();
   try {
-    santaVariationIds = await santaVariationsAmong(variationIds, categoryIds);
+    const live = await santaCatalogItems(categoryIds);
+    santaVariationIds = live.variationIds;
+    santaItemNames = live.itemNames;
+    // Items sold earlier but since deleted aren't in the live list.
+    const unknown = variationIds.filter((id) => !santaVariationIds.has(id));
+    for (const id of await santaVariationsAmong(unknown, categoryIds)) santaVariationIds.add(id);
   } catch (err) {
     console.error('square-takings: catalog items unavailable:', err.message);
     catalogError = catalogError || err.message;
@@ -341,9 +398,9 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   }
 
   const { from, to } = seasonBounds(seasonYear);
-  const ctx = { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds };
+  const ctx = { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds, santaItemNames };
   const records = completed
-    .map((p) => toRecord(p, classifyPayment(p, ctx), orderItems))
+    .map((p) => toRecord(p, classifyPayment(p, ctx), orderItems, ctx))
     .filter((r) => r.night >= from && r.night <= to);
 
   const syncedAt = now.toISOString();
@@ -353,7 +410,7 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
   await store(blobStore).setJSON(key('season-' + seasonYear), {
     seasonYear, syncedAt, records,
     donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) },
-    santaCategories: { prefix: categoryPrefix, found: categoryIds.size, error: catalogError || null }
+    santaCategories: { prefix: categoryPrefix, found: categoryIds.size, items: santaItemNames.size, error: catalogError || null }
   });
   const summary = { seasonYear, squareRaised, syncedAt };
   await store(blobStore).setJSON(key('summary'), summary);
@@ -433,7 +490,7 @@ export function buildTakingsReport({ seasonYear, records, nights, today, syncedA
 
   const uncountedAll = records.filter((r) => !r.channel);
   const uncounted = uncountedAll.slice(-UNCOUNTED_LIST_MAX).reverse()
-    .map((r) => ({ at: r.at, amount: r.amount - r.refunded, product: r.product || null, item: r.item || null }));
+    .map((r) => ({ at: r.at, amount: r.amount - r.refunded, product: r.product || null, item: r.item || null, why: r.why || null }));
 
   return {
     seasonYear, syncedAt: syncedAt || null, dayEndsAtHour: DAY_ENDS_AT_HOUR,

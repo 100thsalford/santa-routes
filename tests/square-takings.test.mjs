@@ -176,21 +176,22 @@ globalThis.fetch = async (url, opts) => {
       { id: 'O_BINGO', line_items: [{ name: 'Bingo ticket', catalog_object_id: 'VARB' }] }
     ] });
   }
-  if (u.pathname === '/v2/catalog/list') {
+  if (u.pathname === '/v2/catalog/list' && u.searchParams.get('types') === 'CATEGORY') {
     return send({ objects: [{ id: 'CAT26', type: 'CATEGORY', category_data: { name: '🎅 Santa Sleigh 2026' } },
       { id: 'CATB', type: 'CATEGORY', category_data: { name: 'Bingo Night' } }] });
   }
+  if (u.pathname === '/v2/catalog/list' && u.searchParams.get('types') === 'ITEM') {
+    return send({ objects: [
+      { id: 'ITEM1', type: 'ITEM', item_data: { name: '£1 Donation', reporting_category: { id: 'CAT26' }, variations: [{ id: 'VAR1', type: 'ITEM_VARIATION' }] } },
+      { id: 'ITEMB', type: 'ITEM', item_data: { name: 'Bingo ticket', category_id: 'CATB', variations: [{ id: 'VARB', type: 'ITEM_VARIATION' }] } }
+    ] });
+  }
   if (u.pathname === '/v2/catalog/batch-retrieve') {
-    return send({
-      objects: [
-        { id: 'VAR1', type: 'ITEM_VARIATION', item_variation_data: { item_id: 'ITEM1' } },
-        { id: 'VARB', type: 'ITEM_VARIATION', item_variation_data: { item_id: 'ITEMB' } }
-      ],
-      related_objects: [
-        { id: 'ITEM1', type: 'ITEM', item_data: { categories: [{ id: 'CATX' }], reporting_category: { id: 'CAT26' } } },
-        { id: 'ITEMB', type: 'ITEM', item_data: { category_id: 'CATB' } }
-      ]
-    });
+    // Deliberately no parent items in related_objects (the real-world gap).
+    const body = JSON.parse(opts.body);
+    return send({ objects: body.object_ids.map((id) => id.startsWith('ITEM')
+      ? { id, type: 'ITEM', item_data: { category_id: 'CATB' } }
+      : { id, type: 'ITEM_VARIATION', item_variation_data: { item_id: 'ITEMB' } }) });
   }
   return { ok: false, status: 404, json: async () => ({ errors: [{ detail: 'unexpected ' + u.pathname }] }) };
 };
@@ -213,7 +214,9 @@ test('sync: 12:30am online donation filed under the night before; 4:40pm £1 on 
   const f = season.records.find((r) => r.id === 'f');
   assert.equal(f.channel, 'card');
   assert.equal(f.night, '2026-11-30');
-  assert.equal(season.records.find((r) => r.id === 'd').channel, null);
+  const d = season.records.find((r) => r.id === 'd');
+  assert.equal(d.channel, null);
+  assert.equal(d.why, 'item not in a Santa Sleigh category · taken by you');
   assert.equal(season.donationLink.found, true);
 });
 const second = await syncSquareTakings({ now: new Date('2026-12-02T09:15:00Z'), blobStore });
