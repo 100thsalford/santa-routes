@@ -12,7 +12,7 @@
 //                        location. Without it Square uses the default one.
 //
 // The takings sync (lib/square-takings.js) also needs PAYMENTS_READ and
-// ORDERS_READ -- a personal access token has every scope.
+// ORDERS_READ and ITEMS_READ -- a personal access token has every scope.
 //
 // Square's API can create, find and (de)activate team members, but NOT set
 // permissions or passcodes or send the invitation -- the seller does that in

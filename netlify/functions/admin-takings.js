@@ -1,6 +1,7 @@
 // Admin Takings report (admin.html Takings tab + Dashboard card): cash typed
-// in per route night, plus Square card (volunteer Tap to Pay) and online
-// (donation link) payments synced by sync-square-takings.js.
+// in per route night, plus Square card (in person) and online payments
+// synced by sync-square-takings.js -- see lib/square-takings.js for what
+// counts as Santa money.
 //
 // GET  ?season=YYYY      the report for a campaign season (1 Aug - 31 Jul,
 //                        named by starting year; default: the current one)
@@ -54,6 +55,7 @@ async function report(db, seasonYear, syncError) {
     syncedAt: season && season.syncedAt,
     donationLink: season && season.donationLink
   });
+  out.santaCategories = (season && season.santaCategories) || null;
   out.squareConfigured = configured;
   out.currentSeason = seasonYearFor(londonToday());
   if (syncError) out.syncError = syncError;

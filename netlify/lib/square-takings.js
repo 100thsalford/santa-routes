@@ -3,15 +3,21 @@
 // in per route night) into the admin Takings report.
 //
 // What counts (everything else in the group's Square account is ignored):
-//   card    -- taken in person by a volunteer team member: one created from
-//              the portal (reference_id "santa-volunteer-<id>"), or any id
-//              ever stored in volunteers.square_team_member_id (kept in the
-//              blob config, so revoking someone's access doesn't drop their
-//              past payments).
-//   online  -- paid through the donation checkout link (the homepage Donate
-//              button + the volunteer-portal QR code). Matched by the order's
-//              item name, read from the payment link itself; extra names can
-//              be added with SQUARE_DONATION_ITEM_NAMES (comma-separated).
+//   - any payment for an item in a Square catalog category whose name starts
+//     "Santa Sleigh" (e.g. "Santa Sleigh 2026"; SQUARE_SANTA_CATEGORY changes
+//     the prefix) -- however and by whoever it was taken;
+//   - the donation checkout link's own item ("Make a Donation", plus the
+//     names read from the payment link; extra names can be added with
+//     SQUARE_DONATION_ITEM_NAMES, comma-separated);
+//   - anything taken in person by the Square account owner (Nathan), unless
+//     every item on it is a catalog item outside the Santa categories (so
+//     other group sales he rings up stay out; custom amounts count);
+//   - anything taken in person by a volunteer team member: one created from
+//     the portal (reference_id "santa-volunteer-<id>"), or any id ever stored
+//     in volunteers.square_team_member_id (kept in the blob config, so
+//     revoking someone's access doesn't drop their past payments).
+// Channel: 'online' for the donation link and Square's online products,
+// otherwise 'card' (taken in person: Tap to Pay, reader, etc.).
 //
 // Each payment is filed under a "night": its London date, with the day
 // ending at 4am, so a 12:30am donation counts for the night before.
@@ -29,6 +35,10 @@ const STORE_NAME = 'square-takings';
 export const DAY_ENDS_AT_HOUR = 4;
 export const DEFAULT_DONATION_LINK_ID = 'E4KKJFETD5BQZJYHETXWV6S2';
 const VOLUNTEER_REF_PREFIX = 'santa-volunteer-';
+export const DEFAULT_SANTA_CATEGORY_PREFIX = 'Santa Sleigh';
+export const DEFAULT_DONATION_ITEM_NAMES = ['Make a Donation'];
+// Square products that mean the buyer paid online, not in person.
+const ONLINE_PRODUCTS = new Set(['ECOMMERCE_API', 'ONLINE_STORE']);
 const UNCOUNTED_LIST_MAX = 50;
 
 function store(blobStore) {
@@ -72,16 +82,28 @@ function pence(money) {
 }
 
 // 'card' | 'online' | null (not a Santa Sleigh payment).
-export function classifyPayment(p, { volunteerMemberIds, donationItemNames, orderItemNames }) {
+// orderItems: Map(order id -> [{ name, variationId }]).
+// santaVariationIds: catalog variation ids of items in a Santa category.
+export function classifyPayment(p, { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds }) {
   if (!p || p.status !== 'COMPLETED') return null;
   if (p.team_member_id && volunteerMemberIds.has(p.team_member_id)) return 'card';
-  const names = (p.order_id && orderItemNames.get(p.order_id)) || [];
-  if (names.some((n) => donationItemNames.has(norm(n)))) return 'online';
+  const items = (p.order_id && orderItems.get(p.order_id)) || [];
+  if (items.some((li) => donationItemNames.has(norm(li.name)))) return 'online';
+  const product = p.application_details && p.application_details.square_product;
+  if (items.some((li) => li.variationId && santaVariationIds && santaVariationIds.has(li.variationId))) {
+    return ONLINE_PRODUCTS.has(product) ? 'online' : 'card';
+  }
+  // Taken by the account owner: counts unless it's only for other
+  // (non-Santa) catalog items. Custom amounts have no catalog id.
+  if (p.team_member_id && ownerMemberIds && ownerMemberIds.has(p.team_member_id) && !ONLINE_PRODUCTS.has(product)) {
+    const onlyOtherItems = items.length > 0 && items.every((li) => li.variationId);
+    if (!onlyOtherItems) return 'card';
+  }
   return null;
 }
 
 // The compact record we keep per payment.
-export function toRecord(p, channel, orderItemNames) {
+export function toRecord(p, channel, orderItems) {
   const rec = {
     id: p.id,
     at: p.created_at,
@@ -95,8 +117,8 @@ export function toRecord(p, channel, orderItemNames) {
   if (!channel) {
     // Only for the "Not counted" check list, so a mismatch can be spotted.
     rec.product = (p.application_details && p.application_details.square_product) || p.source_type || null;
-    const names = (p.order_id && orderItemNames.get(p.order_id)) || [];
-    if (names.length) rec.item = String(names[0]).slice(0, 80);
+    const items = (p.order_id && orderItems.get(p.order_id)) || [];
+    if (items.length) rec.item = String(items[0].name || '').slice(0, 80) || undefined;
   }
   return rec;
 }
@@ -120,21 +142,28 @@ async function listPayments(beginTime, endTime) {
   return out;
 }
 
-async function volunteerTeamMemberIds() {
-  const ids = [];
+// { volunteers: [ids created from the portal], owners: [account owner id] }
+async function teamMemberIds() {
+  const volunteers = [];
+  const owners = [];
   let cursor;
   do {
     const data = await squareFetch('/v2/team-members/search', 'POST', { limit: 200, cursor });
     for (const m of data.team_members || []) {
-      if (String(m.reference_id || '').startsWith(VOLUNTEER_REF_PREFIX)) ids.push(m.id);
+      if (m.is_owner) owners.push(m.id);
+      else if (String(m.reference_id || '').startsWith(VOLUNTEER_REF_PREFIX)) volunteers.push(m.id);
     }
     cursor = data.cursor;
   } while (cursor);
-  return ids;
+  return { volunteers, owners };
 }
 
 function lineItemNames(order) {
   return ((order && order.line_items) || []).map((li) => li.name).filter(Boolean);
+}
+
+function lineItems(order) {
+  return ((order && order.line_items) || []).map((li) => ({ name: li.name || '', variationId: li.catalog_object_id || null }));
 }
 
 // Item names on the donation link's own order, e.g. "Donation".
@@ -160,13 +189,63 @@ async function donationLinkItemNames(linkId) {
   return { found: false, names: [] };
 }
 
-async function orderItemNamesFor(orderIds) {
+async function orderItemsFor(orderIds) {
   const map = new Map();
   for (let i = 0; i < orderIds.length; i += 100) {
     const data = await squareFetch('/v2/orders/batch-retrieve', 'POST', { order_ids: orderIds.slice(i, i + 100) });
-    for (const o of data.orders || []) map.set(o.id, lineItemNames(o));
+    for (const o of data.orders || []) map.set(o.id, lineItems(o));
   }
   return map;
+}
+
+// Ids of the Santa Sleigh categories (name starts with the prefix).
+async function santaCategoryIds(prefix) {
+  const ids = new Set();
+  const want = norm(prefix);
+  let cursor;
+  do {
+    const q = new URLSearchParams({ types: 'CATEGORY' });
+    if (cursor) q.set('cursor', cursor);
+    const data = await squareFetch('/v2/catalog/list?' + q.toString(), 'GET');
+    for (const o of data.objects || []) {
+      if (norm(o.category_data && o.category_data.name).startsWith(want)) ids.add(o.id);
+    }
+    cursor = data.cursor;
+  } while (cursor);
+  return ids;
+}
+
+function itemCategoryIds(item) {
+  const d = (item && item.item_data) || {};
+  const ids = (d.categories || []).map((c) => c.id);
+  if (d.category_id) ids.push(d.category_id);
+  if (d.reporting_category && d.reporting_category.id) ids.push(d.reporting_category.id);
+  return ids;
+}
+
+// Which of these catalog variation ids belong to an item in a Santa
+// category. Deleted items are included, so last month's sales still count
+// after an item is tidied away.
+export async function santaVariationsAmong(variationIds, categoryIds) {
+  const out = new Set();
+  if (!variationIds.length || !categoryIds.size) return out;
+  for (let i = 0; i < variationIds.length; i += 1000) {
+    const data = await squareFetch('/v2/catalog/batch-retrieve', 'POST', {
+      object_ids: variationIds.slice(i, i + 1000),
+      include_related_objects: true,
+      include_deleted_objects: true
+    });
+    const items = new Map();
+    for (const o of [...(data.objects || []), ...(data.related_objects || [])]) {
+      if (o.type === 'ITEM') items.set(o.id, o);
+    }
+    for (const o of data.objects || []) {
+      // An order line can point at the item itself or at one of its variations.
+      const item = o.type === 'ITEM' ? o : items.get(o.item_variation_data && o.item_variation_data.item_id);
+      if (item && itemCategoryIds(item).some((id) => categoryIds.has(id))) out.add(o.id);
+    }
+  }
+  return out;
 }
 
 // ---- Sync ----
@@ -206,30 +285,35 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
 
   const linkId = process.env.SQUARE_DONATION_LINK_ID || DEFAULT_DONATION_LINK_ID;
   const extraNames = String(process.env.SQUARE_DONATION_ITEM_NAMES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const categoryPrefix = process.env.SQUARE_SANTA_CATEGORY || DEFAULT_SANTA_CATEGORY_PREFIX;
 
   // Season window in UTC, with an hour's margin either side for BST.
-  const [payments, memberIds, link] = await Promise.all([
+  const [payments, members, link, categoryIds] = await Promise.all([
     listPayments(seasonYear + '-07-31T22:00:00Z', (seasonYear + 1) + '-08-01T05:00:00Z'),
-    volunteerTeamMemberIds(),
+    teamMemberIds(),
     donationLinkItemNames(linkId).catch((err) => {
       console.error('square-takings: payment link lookup failed:', err.message);
       return { found: false, names: [], error: err.message };
-    })
+    }),
+    santaCategoryIds(categoryPrefix)
   ]);
 
-  const volunteerMemberIds = new Set([...memberIds, ...(config.knownMemberIds || [])]);
-  const donationItemNames = new Set([...link.names, ...extraNames].map(norm));
+  const volunteerMemberIds = new Set([...members.volunteers, ...(config.knownMemberIds || [])]);
+  const ownerMemberIds = new Set(members.owners);
+  const donationItemNames = new Set([...DEFAULT_DONATION_ITEM_NAMES, ...link.names, ...extraNames].map(norm));
 
   const completed = payments.filter((p) => p.status === 'COMPLETED');
   const needOrders = Array.from(new Set(completed
     .filter((p) => p.order_id && !(p.team_member_id && volunteerMemberIds.has(p.team_member_id)))
     .map((p) => p.order_id)));
-  const orderItemNames = await orderItemNamesFor(needOrders);
+  const orderItems = await orderItemsFor(needOrders);
+  const variationIds = Array.from(new Set(Array.from(orderItems.values()).flat().map((li) => li.variationId).filter(Boolean)));
+  const santaVariationIds = await santaVariationsAmong(variationIds, categoryIds);
 
   const { from, to } = seasonBounds(seasonYear);
-  const ctx = { volunteerMemberIds, donationItemNames, orderItemNames };
+  const ctx = { volunteerMemberIds, ownerMemberIds, donationItemNames, orderItems, santaVariationIds };
   const records = completed
-    .map((p) => toRecord(p, classifyPayment(p, ctx), orderItemNames))
+    .map((p) => toRecord(p, classifyPayment(p, ctx), orderItems))
     .filter((r) => r.night >= from && r.night <= to);
 
   const syncedAt = now.toISOString();
@@ -238,7 +322,8 @@ export async function syncSquareTakings({ now = new Date(), blobStore } = {}) {
 
   await store(blobStore).setJSON(key('season-' + seasonYear), {
     seasonYear, syncedAt, records,
-    donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) }
+    donationLink: { id: linkId, found: link.found, itemNames: Array.from(donationItemNames) },
+    santaCategories: { prefix: categoryPrefix, found: categoryIds.size }
   });
   const summary = { seasonYear, squareRaised, syncedAt };
   await store(blobStore).setJSON(key('summary'), summary);

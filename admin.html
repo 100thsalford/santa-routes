@@ -6069,7 +6069,7 @@
             var TAKINGS_ENDPOINT = '/.netlify/functions/admin-takings';
             var CHANNELS = [
                 { key: 'cash', label: 'Cash (collection buckets)', short: 'Cash' },
-                { key: 'card', label: 'Card on the night (Tap to Pay)', short: 'Card' },
+                { key: 'card', label: 'Card in person (Tap to Pay)', short: 'Card' },
                 { key: 'online', label: 'Online (Donate link / QR)', short: 'Online' }
             ];
             var takingsState = { season: null, data: null, loading: null };
@@ -6190,8 +6190,8 @@
                     alertTakings('Square isn’t connected on this site (SQUARE_ACCESS_TOKEN), so only cash is shown.');
                 } else if (data.syncError) {
                     alertTakings('Square refresh failed: ' + data.syncError + ' Showing the last synced figures.');
-                } else if (data.donationLink && !data.donationLink.found && data.seasonYear === data.currentSeason) {
-                    alertTakings('Couldn’t find the donation checkout link in Square, so online donations can’t be matched yet. Check "Not counted" below.');
+                } else if (data.santaCategories && !data.santaCategories.found && data.syncedAt && data.seasonYear === data.currentSeason) {
+                    alertTakings('No Square item category starting “' + data.santaCategories.prefix + '” was found, so only volunteer, your own and “Make a Donation” payments are counted. Check “Not counted” below.');
                 }
 
                 // Headline + by channel
@@ -6251,7 +6251,7 @@
                     var nc = document.createElement('details');
                     nc.className = 'takings-details';
                     nc.innerHTML = '<summary>Not counted: ' + data.uncountedCount + ' other Square payment' + (data.uncountedCount === 1 ? '' : 's') + ' (' + money(data.uncountedTotal) + ')</summary>' +
-                        '<p class="channel-row-sub" style="margin:0.4rem 0 0">Other payments in the Square account this season that weren’t taken by a portal volunteer or through the donation link (e.g. other group sales, or card payments taken by the account owner). If any of these are Santa money, the item name needs adding to the donation list.</p>';
+                        '<p class="channel-row-sub" style="margin:0.4rem 0 0">Other payments in the Square account this season. Santa money is: any item in a “Santa Sleigh” category, “Make a Donation”, anything a portal volunteer takes, and anything you take yourself unless it’s only for a non-Santa item. If one of these should count, move its item into the Santa Sleigh category in Square, then Refresh.</p>';
                     var ul = document.createElement('ul');
                     ul.className = 'takings-uncounted';
                     data.uncounted.forEach(function(u) {
