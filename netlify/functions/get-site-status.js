@@ -14,6 +14,7 @@ import { trackingWindow } from '../lib/tracking-window.js';
 import { cacheSecondsFor } from '../lib/site-status-cache.js';
 import { activeAnnouncement } from '../lib/announcement.js';
 import { readSummary } from '../lib/square-takings.js';
+import { pollStore, pollContext, readCurrentPoll, publicPoll } from '../lib/poll.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -182,6 +183,15 @@ export default async (req, context) => {
     }
     const totalRaised = Math.round((cashRaised + squareRaised) * 100) / 100;
 
+    // Homepage quick poll (lib/poll.js, /poll.js). Posting/closing it in
+    // admin purges this cache. A Blobs hiccup just means no poll for now.
+    let poll = null;
+    try {
+      poll = publicPoll(await readCurrentPoll(pollStore(), pollContext(context)));
+    } catch (err) {
+      console.error('get-site-status: poll unavailable:', err.message || err);
+    }
+
     return new Response(
       JSON.stringify({
         now: now.toISOString(),
@@ -204,7 +214,8 @@ export default async (req, context) => {
         },
         totalRaised,
         totalRaisedYear,
-        announcement
+        announcement,
+        poll
       }),
       { status: 200, headers: { ...headers, ...cacheHeadersFor(cacheSeconds) } }
     );

@@ -906,12 +906,34 @@
         .vol-menu button.danger { color: var(--santa-red); }
         .vol-menu hr { border: none; border-top: 1px solid var(--border-subtle); margin: 0.25rem 0; }
         /* Volunteers tab sub-sections + phone-first list (2026-11-23) */
-        .vol-subtabs { display: flex; gap: 0.25rem; padding: 0.25rem; margin: 0 0 1.25rem; background: var(--surface-muted); border-radius: var(--radius-md); }
-        .vol-subtab { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.5rem; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-weight: 600; font-size: 0.95rem; color: var(--ink-soft); cursor: pointer; }
-        .vol-subtab.active { background: var(--surface); color: var(--santa-red); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-        .vol-subtab:focus-visible { outline: 3px solid #EBC96B; outline-offset: 1px; }
+        .vol-subtabs, .dash-subtabs { display: flex; gap: 0.25rem; padding: 0.25rem; margin: 0 0 1.25rem; background: var(--surface-muted); border-radius: var(--radius-md); }
+        .vol-subtab, .dash-subtab { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.5rem; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-weight: 600; font-size: 0.95rem; color: var(--ink-soft); cursor: pointer; }
+        .vol-subtab.active, .dash-subtab.active { background: var(--surface); color: var(--santa-red); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+        .vol-subtab:focus-visible, .dash-subtab:focus-visible { outline: 3px solid #EBC96B; outline-offset: 1px; }
         .vol-subtab .tab-badge { background: var(--santa-red); color: #fff; }
         .vol-subtab-count { font-weight: normal; font-size: 0.8rem; color: var(--ink-soft); }
+        .dash-subtab-live { font-size: 0.7rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--santa-green); color: #fff; }
+        .dash-subtab-live[hidden] { display: none; }
+        .settings-pane-title { margin: 0 0 0.75rem; font-size: 1.05rem; }
+        /* Homepage quick poll panel (Dashboard > Public messages) */
+        .poll-form { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
+        .poll-form label { font-size: 0.85rem; color: var(--ink-soft); display: grid; gap: 0.2rem; }
+        .poll-form input { padding: 0.5rem 0.55rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 1rem; background: var(--surface); }
+        .poll-form-note { margin: 0; font-size: 0.8rem; color: var(--ink-soft); }
+        .poll-live { margin-top: 0.6rem; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); background: rgba(0,0,0,0.03); }
+        .poll-live[hidden] { display: none; }
+        .poll-q { font-weight: 700; margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+        .poll-result { margin: 0.4rem 0; }
+        .poll-result-top { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; }
+        .poll-result-top span:first-child { overflow-wrap: anywhere; }
+        .poll-result-top span:last-child { white-space: nowrap; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+        .poll-bar { height: 0.55rem; margin-top: 0.2rem; border-radius: 999px; background: var(--border-subtle); overflow: hidden; }
+        .poll-bar > span { display: block; height: 100%; background: var(--santa-green); border-radius: 999px; }
+        .poll-total { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--ink-soft); }
+        .poll-history { margin-top: 0.75rem; }
+        .poll-history > summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--ink-soft); padding: 0.3rem 0; }
+        .poll-past { border-top: 1px solid var(--border-subtle); padding: 0.6rem 0; }
+        .poll-past-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--ink-soft); margin-top: 0.35rem; }
         .vol-all-clear { margin: 0 0 0.5rem; padding: 0.65rem 0.85rem; border-radius: var(--radius-sm); background: #e8f5e9; color: #2e7d32; font-weight: 600; font-size: 0.92rem; }
         #volPane-overview > .dashboard-section-title:first-child, #volPane-overview > div:first-of-type:not(.admin-hidden) > .dashboard-section-title { margin-top: 0; }
         .vol-pane-intro { color: var(--ink-soft); font-size: 0.9rem; margin: 0 0 0.75rem; }
@@ -1322,6 +1344,17 @@
                  overview page is where they live -- Phase 9 restructure,
                  replacing the old flat 5-tab layout) -->
             <div class="admin-card" id="tab-dashboard">
+                <!-- Dashboard sub-tabs (2026-12-02): Overview (stats, live
+                     tracking, attention) / Public messages (banner + poll)
+                     / Season settings. Same look and behaviour as the
+                     Volunteers sub-tabs; the last one used is remembered. -->
+                <div class="dash-subtabs" role="tablist" aria-label="Dashboard sections">
+                    <button type="button" role="tab" class="dash-subtab active" id="dashSubtab-overview" data-dsub="overview" aria-controls="dashPane-overview" aria-selected="true">Overview</button>
+                    <button type="button" role="tab" class="dash-subtab" id="dashSubtab-public" data-dsub="public" aria-controls="dashPane-public" aria-selected="false" tabindex="-1">📣 Public<span class="dash-subtab-live" id="dashPublicLive" hidden>Live</span></button>
+                    <button type="button" role="tab" class="dash-subtab" id="dashSubtab-settings" data-dsub="settings" aria-controls="dashPane-settings" aria-selected="false" tabindex="-1">Settings</button>
+                </div>
+
+                <div class="dash-pane admin-hidden" id="dashPane-public" role="tabpanel" aria-labelledby="dashSubtab-public">
                 <!-- Site announcement banner: yellow bar at the top of the
                      homepage + Track page (announcement.js), served via
                      get-site-status.js. See lib/announcement.js. -->
@@ -1359,6 +1392,43 @@
                     </div>
                 </div>
 
+                <!-- Homepage quick poll (/poll.js on index.html): one question,
+                     2-3 single-select answers, counts only. See lib/poll.js. -->
+                <div class="tracking-panel poll-panel" id="pollPanel">
+                    <div class="tracking-panel-head">
+                        <span class="tracking-panel-title">🗳️ Homepage quick poll</span>
+                        <span class="tracking-pill" id="pollPill">Off</span>
+                    </div>
+                    <p class="tracking-panel-detail" id="pollDetail">Loading&hellip;</p>
+                    <div class="poll-live" id="pollLive" hidden>
+                        <p class="poll-q" id="pollLiveQuestion"></p>
+                        <div id="pollLiveResults"></div>
+                        <p class="poll-total" id="pollLiveTotal"></p>
+                        <div class="override-options-actions" style="margin-top:0.5rem;">
+                            <button type="button" class="admin-btn small secondary" id="pollRefreshBtn">Refresh results</button>
+                            <button type="button" class="admin-btn small danger" id="pollCloseBtn">Close poll</button>
+                        </div>
+                    </div>
+                    <form class="poll-form" id="pollForm" autocomplete="off">
+                        <label>Question
+                            <input type="text" id="pollQuestion" maxlength="200" placeholder="e.g. Which night did you see the sleigh?">
+                        </label>
+                        <label>Answer 1<input type="text" id="pollAnswer0" maxlength="80"></label>
+                        <label>Answer 2<input type="text" id="pollAnswer1" maxlength="80"></label>
+                        <label>Answer 3 (optional)<input type="text" id="pollAnswer2" maxlength="80"></label>
+                        <p class="poll-form-note" id="pollFormNote">Visitors see a “Got time for a quick question?” button on the homepage. Only the answer picked is saved.</p>
+                        <div class="override-options-actions">
+                            <button type="submit" class="admin-btn small" id="pollPostBtn">Post question</button>
+                        </div>
+                    </form>
+                    <details class="poll-history" id="pollHistory" hidden>
+                        <summary id="pollHistorySummary">Past polls</summary>
+                        <div id="pollHistoryList"></div>
+                    </details>
+                </div>
+                </div>
+
+                <div class="dash-pane" id="dashPane-overview" role="tabpanel" aria-labelledby="dashSubtab-overview">
                 <div class="tracking-panel" id="trackingPanel">
                     <div class="tracking-panel-head">
                         <span class="tracking-panel-title">📡 Live tracking</span>
@@ -1410,9 +1480,11 @@
                 </div>
                 <div class="dashboard-stats" id="dashboardStats"></div>
                 <div class="needs-attention admin-hidden" id="needsAttention"></div>
+                </div>
 
-                <details class="season-panel" id="seasonSettingsPanel">
-                <summary>⚙️ Season Settings</summary>
+                <div class="dash-pane admin-hidden" id="dashPane-settings" role="tabpanel" aria-labelledby="dashSubtab-settings">
+                <div id="seasonSettingsPanel">
+                <h3 class="settings-pane-title">⚙️ Season Settings</h3>
                 <p id="settingsLoading" class="admin-loading">Loading settings...</p>
                 <form class="settings-form admin-hidden" id="settingsForm">
                     <div>
@@ -1466,7 +1538,8 @@
                     <button type="submit" class="admin-btn">Save Settings</button>
                 </form>
                 <div class="admin-status" id="settingsStatus"></div>
-                </details>
+                </div>
+                </div>
             </div>
 
             <!-- Routes & Streets -->
@@ -1810,6 +1883,7 @@
                     if (!res.ok) throw new Error(data.error || 'Could not load admin data');
                     adminData = data;
                     renderAnnouncement();
+                    loadPoll();
                     renderDashboard();
                     renderRoutes();
                     renderSettings();
@@ -3421,6 +3495,7 @@
                     document.getElementById('announceMessage').value = a ? a.message : '';
                     updateAnnounceCount();
                 }
+                updatePublicLiveChip();
             }
 
             async function saveAnnouncement(body, okMessage) {
@@ -3468,6 +3543,186 @@
             document.getElementById('announceClearBtn').addEventListener('click', function() {
                 if (!confirm('Clear the announcement banner from the public site?')) return;
                 saveAnnouncement({ op: 'clear-announcement' }, 'Banner cleared.');
+            });
+
+            // ---- Dashboard sub-tabs ----
+            // Overview / Public messages / Settings. Same pattern as the
+            // Volunteers sub-tabs; the last one used is remembered here.
+
+            var DASH_PANES = ['overview', 'public', 'settings'];
+            var DASH_PANE_KEY = 'sss_admin_dash_pane';
+
+            function showDashPane(name, focusTab) {
+                if (DASH_PANES.indexOf(name) === -1) name = 'overview';
+                DASH_PANES.forEach(function(p) {
+                    var on = p === name;
+                    var tab = document.getElementById('dashSubtab-' + p);
+                    tab.setAttribute('aria-selected', String(on));
+                    tab.tabIndex = on ? 0 : -1;
+                    tab.classList.toggle('active', on);
+                    document.getElementById('dashPane-' + p).classList.toggle('admin-hidden', !on);
+                    if (on && focusTab) tab.focus();
+                });
+                if (name === 'public' && adminData) loadPoll();
+                try { window.localStorage.setItem(DASH_PANE_KEY, name); } catch (e) { /* ignore */ }
+            }
+
+            document.querySelectorAll('.dash-subtab').forEach(function(tab) {
+                tab.addEventListener('click', function() { showDashPane(tab.dataset.dsub); });
+                tab.addEventListener('keydown', function(e) {
+                    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                    e.preventDefault();
+                    var i = DASH_PANES.indexOf(tab.dataset.dsub);
+                    i = e.key === 'ArrowRight' ? (i + 1) % DASH_PANES.length : (i - 1 + DASH_PANES.length) % DASH_PANES.length;
+                    showDashPane(DASH_PANES[i], true);
+                });
+            });
+            (function() {
+                var saved = null;
+                try { saved = window.localStorage.getItem(DASH_PANE_KEY); } catch (e) { /* ignore */ }
+                showDashPane(saved || 'overview');
+            })();
+
+            // "Live" chip on the Public messages sub-tab while the banner
+            // or a poll is showing to the public.
+            function updatePublicLiveChip() {
+                var live = !!currentAnnouncement() || !!(pollState.data && pollState.data.currentId);
+                document.getElementById('dashPublicLive').hidden = !live;
+            }
+
+            // ---- Homepage quick poll (Dashboard > Public messages) ----
+            // admin-poll.js; storage + rules in netlify/lib/poll.js.
+
+            var pollState = { data: null, loading: false };
+
+            function fmtPollDate(iso) {
+                if (!iso) return '';
+                return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+            }
+
+            function pollResultsHtml(p) {
+                var max = Math.max.apply(null, p.counts.concat([0]));
+                return p.answers.map(function(a, i) {
+                    var n = p.counts[i] || 0;
+                    var pct = p.total ? Math.round(n * 100 / p.total) : 0;
+                    var lead = p.total && n === max;
+                    return '<div class="poll-result">' +
+                        '<div class="poll-result-top"><span>' + escapeHtml(a) + '</span><span>' + n + ' · ' + pct + '%</span></div>' +
+                        '<div class="poll-bar" aria-hidden="true"><span style="width:' + pct + '%' + (lead ? ';background:var(--santa-red)' : '') + '"></span></div>' +
+                        '</div>';
+                }).join('');
+            }
+
+            function votesText(n) { return n === 1 ? '1 answer' : n + ' answers'; }
+
+            function renderPoll() {
+                var data = pollState.data;
+                var pill = document.getElementById('pollPill');
+                var detail = document.getElementById('pollDetail');
+                var liveBox = document.getElementById('pollLive');
+                var postBtn = document.getElementById('pollPostBtn');
+                var note = document.getElementById('pollFormNote');
+                pill.className = 'tracking-pill';
+                if (!data) {
+                    pill.textContent = 'Off';
+                    detail.textContent = pollState.loading ? 'Loading…' : "Couldn't load the poll. Try Refresh.";
+                    liveBox.hidden = true;
+                    return;
+                }
+                var live = data.polls.filter(function(p) { return p.live; })[0] || null;
+                if (live) {
+                    pill.textContent = '● Live';
+                    pill.classList.add('live');
+                    detail.textContent = 'On the homepage since ' + fmtPollDate(live.postedAt) + '. Visitors who answer won’t see it again.';
+                    document.getElementById('pollLiveQuestion').textContent = live.question;
+                    document.getElementById('pollLiveResults').innerHTML = pollResultsHtml(live);
+                    document.getElementById('pollLiveTotal').textContent = votesText(live.total) + ' so far';
+                    liveBox.hidden = false;
+                    postBtn.textContent = 'Replace with new question';
+                    note.textContent = 'Posting a new question closes this one (its results are kept below) and everyone sees the button again. Only the answer picked is saved.';
+                } else {
+                    pill.textContent = 'Off';
+                    detail.textContent = 'No poll on the homepage. Post a question and visitors see a “Got time for a quick question?” button.';
+                    liveBox.hidden = true;
+                    postBtn.textContent = 'Post question';
+                    note.textContent = 'Only the answer picked is saved: no names, IP addresses or other details.';
+                }
+
+                var past = data.polls.filter(function(p) { return !p.live; });
+                var hist = document.getElementById('pollHistory');
+                hist.hidden = !past.length;
+                document.getElementById('pollHistorySummary').textContent = 'Past polls (' + past.length + ')';
+                document.getElementById('pollHistoryList').innerHTML = past.map(function(p) {
+                    return '<div class="poll-past">' +
+                        '<p class="poll-q">' + escapeHtml(p.question) + '</p>' +
+                        pollResultsHtml(p) +
+                        '<div class="poll-past-meta"><span>' + votesText(p.total) + ' · ' + escapeHtml(fmtPollDate(p.postedAt)) + ' – ' + escapeHtml(fmtPollDate(p.closedAt)) + '</span>' +
+                        '<button type="button" class="admin-btn small danger" data-poll-delete="' + escapeHtml(p.id) + '">Delete</button></div>' +
+                        '</div>';
+                }).join('');
+                updatePublicLiveChip();
+            }
+
+            async function loadPoll() {
+                if (pollState.loading) return;
+                pollState.loading = true;
+                if (!pollState.data) renderPoll();
+                try {
+                    var res = await authedFetch('/.netlify/functions/admin-poll');
+                    var data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Request failed');
+                    pollState.data = data;
+                } catch (err) {
+                    if (!pollState.data) showToast("Couldn't load the poll: " + err.message, 'error');
+                }
+                pollState.loading = false;
+                renderPoll();
+            }
+
+            async function pollOp(body, okMessage) {
+                var btns = document.querySelectorAll('#pollPanel button');
+                btns.forEach(function(b) { b.disabled = true; });
+                try {
+                    pollState.data = await postOp('/.netlify/functions/admin-poll', body);
+                    if (okMessage) showToast(okMessage, 'success');
+                    btns.forEach(function(b) { b.disabled = false; });
+                    renderPoll();
+                    return true;
+                } catch (err) {
+                    showToast("Couldn't update the poll: " + err.message, 'error');
+                    btns.forEach(function(b) { b.disabled = false; });
+                    return false;
+                }
+            }
+
+            document.getElementById('pollForm').addEventListener('submit', async function(e) {
+                e.preventDefault();
+                var question = document.getElementById('pollQuestion').value.trim();
+                var answers = [0, 1, 2].map(function(i) { return document.getElementById('pollAnswer' + i).value.trim(); }).filter(Boolean);
+                if (!question) { showToast('Type a question first.', 'error'); return; }
+                if (answers.length < 2) { showToast('Add at least 2 answers.', 'error'); return; }
+                var replacing = !!(pollState.data && pollState.data.currentId);
+                var msg = (replacing ? 'Close the current poll and show this one on the homepage?' : 'Show this poll on the PUBLIC homepage?') +
+                    '\n\n“' + question + '”\n' + answers.map(function(a) { return '• ' + a; }).join('\n');
+                if (!confirm(msg)) return;
+                var ok = await pollOp({ op: 'post', question: question, answers: answers }, 'Poll is live on the homepage.');
+                if (ok) {
+                    ['pollQuestion', 'pollAnswer0', 'pollAnswer1', 'pollAnswer2'].forEach(function(id) { document.getElementById(id).value = ''; });
+                }
+            });
+
+            document.getElementById('pollCloseBtn').addEventListener('click', function() {
+                if (!confirm('Take the poll off the homepage? Its results are kept.')) return;
+                pollOp({ op: 'close' }, 'Poll closed.');
+            });
+
+            document.getElementById('pollRefreshBtn').addEventListener('click', loadPoll);
+
+            document.getElementById('pollHistoryList').addEventListener('click', function(e) {
+                var btn = e.target.closest('[data-poll-delete]');
+                if (!btn) return;
+                if (!confirm('Delete this poll and its results? This can’t be undone.')) return;
+                pollOp({ op: 'delete', id: btn.getAttribute('data-poll-delete') }, 'Poll deleted.');
             });
 
             // ---- Season Settings ----

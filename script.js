@@ -28,6 +28,11 @@ async function refreshSiteStatus() {
         console.error('Error fetching site status:', error);
     }
     updateTrackSantaButton();
+    // Lets other scripts (e.g. poll.js) use the same status without
+    // fetching it again.
+    try {
+        document.dispatchEvent(new CustomEvent('ss:site-status', { detail: siteStatus }));
+    } catch (e) { /* very old browser */ }
 }
 
 // The 60s refresh only runs while the tab is visible -- a page left open in
