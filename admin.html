@@ -507,6 +507,29 @@
         }
 
         .sa-export { margin: 0 0 1.25rem; }
+        /* Site Activity dashboard (2026-12-04). Series colours: validated
+           categorical slots 1-2 (dataviz palette), same as Takings. */
+        #tab-site-activity { --sa-site: #257de0; --sa-tracker: #f47230; }
+        .sa-head { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; justify-content: space-between; margin: 0 0 1rem; }
+        .sa-range { display: flex; gap: 0.25rem; padding: 0.25rem; background: var(--surface-muted); border-radius: var(--radius-md); flex: 1 1 18rem; max-width: 28rem; }
+        .sa-range-btn { flex: 1 1 0; min-height: 2.5rem; padding: 0.4rem 0.5rem; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-weight: 600; font-size: 0.9rem; color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+        .sa-range-btn.active { background: var(--surface); color: var(--santa-red); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+        .sa-range-btn:focus-visible { outline: 3px solid #EBC96B; outline-offset: 1px; }
+        .sa-head-tools { display: flex; gap: 0.5rem; }
+        #siteActivityContent.sa-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+        .sa-tiles .search-stat { flex: 1 1 120px; }
+        .sa-stat-sub { font-size: 0.72rem; color: var(--ink-soft); margin-top: 0.15rem; }
+        .sa-section { margin: 0 0 1.75rem; }
+        .sa-note { font-size: 0.85rem; color: var(--ink-soft); margin: -0.25rem 0 0.6rem; }
+        .sa-table-view { margin: 0.5rem 0 0; font-size: 0.85rem; }
+        .sa-table-view summary { cursor: pointer; color: var(--ink-soft); }
+        .sa-table-view .table-scroll { max-height: 18rem; overflow-y: auto; margin-top: 0.4rem; }
+        .sa-sub2 { margin-top: 1.25rem; }
+        .sa-nights th { white-space: normal; }
+        .sa-nights td:nth-child(n+2), .sa-nights th:nth-child(n+2) { text-align: right; }
+        .sa-nights td { white-space: nowrap; }
+        .sa-nights td small { display: block; font-size: 0.75rem; color: var(--ink-soft); white-space: normal; }
+        .sa-footnote { font-size: 0.8rem; }
         .sa-pager {
             display: flex;
             flex-wrap: wrap;
@@ -1740,11 +1763,11 @@
                 <div id="searchActivityContent"></div>
             </div>
 
-            <!-- Site Activity: page views for the live sleigh-tracking map
-                 (track.html), from the same cookie-free analytics_events the
-                 rest of the site already logs -- no new tracking added.
-                 Views only: no IP or visitor ID is stored, so there's no
-                 unique-visitor figure. -->
+            <!-- Site Activity dashboard: page views, popular pages, button
+                 clicks and the live tracker per route night, from the same
+                 cookie-free analytics_events the site already logs -- no new
+                 tracking added. Views only: no IP or visitor ID is stored, so
+                 there's no unique-visitor figure. Loaded when the tab opens. -->
             <div class="admin-card admin-hidden" id="tab-site-activity">
                 <p id="siteActivityLoading" class="admin-loading">Loading site activity...</p>
                 <div id="siteActivityContent"></div>
@@ -1899,7 +1922,6 @@
                     document.getElementById('routesLoading').textContent = "Couldn't load data — please try refreshing.";
                 }
                 loadSearchActivity();
-                loadSiteActivity();
                 loadGeocodeStatus();
                 loadTrackingStatus();
             }
@@ -2203,82 +2225,393 @@
                 });
             }
 
-            async function loadSiteActivity() {
+            // ---- Site Activity dashboard (2026-12-04) ----
+            // Page views, popular pages, button clicks and the live tracker,
+            // from the cookie-free analytics_events (admin-site-activity.js).
+            // Charts are hand-drawn SVG like the Takings/QR tabs. Colours:
+            // validated categorical slots 1-2 (rest of site / live tracker).
+
+            var siteActivityRange = '7d';
+            var siteActivityData = null;
+            var SA_RANGES = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['season', 'Season']];
+            var SA_SERIES = [
+                { key: 'site', name: 'Rest of site', color: 'var(--sa-site)' },
+                { key: 'tracker', name: 'Live tracker', color: 'var(--sa-tracker)' }
+            ];
+            var SA_PAGE_NAMES = {
+                '/': 'Home', '/track': 'Live tracker', '/map': 'Interactive map', '/privacy': 'Privacy policy',
+                '/terms': 'Terms', '/fundraising-tracker': 'Fundraising tracker', '/about': 'About', '/qr': 'QR sign landing'
+            };
+            var SA_EVENT_NAMES = {
+                donation_clicked: 'Donate button', track_santa_live_clicked: 'Track Santa Live button',
+                facebook_clicked: 'Facebook link', map_opened: 'Map opened', all_routes_opened: 'All routes opened',
+                about_opened: 'About opened', report_sighting_opened: 'Report a sighting opened',
+                sighting_submitted: 'Sighting submitted', mobile_menu_click: 'Menu taps', tab_switch: 'Tab switches',
+                street_search: 'Street searches typed', date_search: 'Date searches'
+            };
+
+            async function loadSiteActivity(range) {
+                if (range) siteActivityRange = range;
+                var content = document.getElementById('siteActivityContent');
+                content.classList.add('sa-busy');
                 try {
-                    var res = await authedFetch('/.netlify/functions/admin-site-activity');
+                    var res = await authedFetch('/.netlify/functions/admin-site-activity?range=' + encodeURIComponent(siteActivityRange));
                     var data = await res.json();
                     if (!res.ok) throw new Error(data.error || 'Could not load site activity');
+                    siteActivityData = data;
                     renderSiteActivity(data);
                 } catch (err) {
                     console.error('Error loading site activity:', err);
-                    document.getElementById('siteActivityLoading').textContent = "Couldn't load site activity \u2014 please try refreshing.";
+                    var loading = document.getElementById('siteActivityLoading');
+                    loading.classList.remove('admin-hidden');
+                    loading.textContent = "Couldn't load site activity — please try refreshing.";
+                } finally {
+                    content.classList.remove('sa-busy');
                 }
             }
+
+            function saNum(n) { return Number(n || 0).toLocaleString('en-GB'); }
+            function saPlural(n, word) { return saNum(n) + ' ' + word + (n === 1 ? '' : 's'); }
+            function saDuration(s) {
+                if (s == null) return '—';
+                if (s < 60) return s + 's';
+                var m = Math.floor(s / 60);
+                if (m < 60) return m + 'm ' + String(s % 60).padStart(2, '0') + 's';
+                return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+            }
+            function saPageName(p) { return SA_PAGE_NAMES[p] || p; }
+            function saRangeLabel(data) {
+                if (data.range === 'today') return 'today';
+                if (data.range === 'season') return 'this season (since ' + shortDay(data.seasonFrom) + ')';
+                return shortDay(data.from) + ' – ' + shortDay(data.to);
+            }
+            function saEl(tag, cls, html) {
+                var el = document.createElement(tag);
+                if (cls) el.className = cls;
+                if (html != null) el.innerHTML = html;
+                return el;
+            }
+            function saSection(container, title, note) {
+                var sec = saEl('section', 'sa-section');
+                sec.appendChild(saEl('div', 'search-activity-subtitle', escapeHtml(title)));
+                if (note) sec.appendChild(saEl('p', 'sa-note', escapeHtml(note)));
+                container.appendChild(sec);
+                return sec;
+            }
+            function saLegend(series) {
+                return saEl('div', 'takings-legend', series.map(function(s) {
+                    return '<span><span class="swatch-dot" style="background:' + s.color + '"></span>' + escapeHtml(s.name) + '</span>';
+                }).join(''));
+            }
+            // A plain table of the same numbers, for screen readers and exact values.
+            function saTableView(summary, head, rows) {
+                var det = saEl('details', 'sa-table-view');
+                det.appendChild(saEl('summary', null, escapeHtml(summary)));
+                var html = '<table class="admin-table"><thead><tr>' + head.map(function(h) { return '<th>' + escapeHtml(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+                    rows.map(function(r) { return '<tr>' + r.map(function(c) { return '<td>' + escapeHtml(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+                var scroll = saEl('div', 'table-scroll', html);
+                det.appendChild(scroll);
+                return det;
+            }
+
+            // Stacked bar chart with a hover/tap tooltip.
+            // opts: { rows: [{label, tip, values: {key: n}, mark}], series, aria, xLabels: [[index, text]], band: [i0, i1] }
+            function saBarChart(container, opts) {
+                var rows = opts.rows, series = opts.series, n = rows.length;
+                var totals = rows.map(function(r) { return series.reduce(function(s, se) { return s + (r.values[se.key] || 0); }, 0); });
+                var yMax = niceCeil(Math.max.apply(null, totals.concat([4])));
+                var W = Math.max(300, Math.min(900, Math.round(container.clientWidth || 720)));
+                var H = W < 520 ? 180 : 220, padL = 36, padR = 8, padT = 10, padB = 24;
+                var plotW = W - padL - padR, plotH = H - padT - padB;
+                var slot = plotW / n, gap = Math.min(Math.max(1, slot * 0.2), 6), bw = Math.max(1, slot - gap);
+                function y(v) { return padT + plotH - (v / yMax) * plotH; }
+                var t = 'font-size="11" style="fill:var(--ink-soft)"';
+                var parts = ['<svg class="takings-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeHtml(opts.aria) + '">'];
+                if (opts.band) {
+                    var bx = padL + opts.band[0] * slot, bx2 = padL + opts.band[1] * slot;
+                    parts.push('<rect x="' + bx.toFixed(1) + '" y="' + padT + '" width="' + Math.max(0, bx2 - bx).toFixed(1) + '" height="' + plotH + '" style="fill:var(--surface-muted)"/>');
+                }
+                [0, 0.5, 1].forEach(function(f) {
+                    var yy = y(yMax * f).toFixed(1);
+                    parts.push('<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" style="stroke:var(--border-subtle)" stroke-width="1"/>');
+                    parts.push('<text x="' + (padL - 6) + '" y="' + (Number(yy) + 4) + '" text-anchor="end" ' + t + '>' + saNum(Math.round(yMax * f)) + '</text>');
+                });
+                rows.forEach(function(r, i) {
+                    var x0 = padL + i * slot + gap / 2, base = 0;
+                    var drawn = series.filter(function(se) { return (r.values[se.key] || 0) > 0; });
+                    drawn.forEach(function(se, k) {
+                        var v = r.values[se.key];
+                        var top = y(base + v), bottom = y(base);
+                        // 2px surface gap between stacked segments
+                        var h = Math.max(0, bottom - top - (k > 0 ? 2 : 0));
+                        var isTop = k === drawn.length - 1, rad = isTop ? Math.min(4, bw / 2, h) : 0;
+                        if (rad > 0.5) {
+                            parts.push('<path d="M' + x0.toFixed(1) + ',' + (top + h).toFixed(1) + ' V' + (top + rad).toFixed(1) +
+                                ' Q' + x0.toFixed(1) + ',' + top.toFixed(1) + ' ' + (x0 + rad).toFixed(1) + ',' + top.toFixed(1) +
+                                ' H' + (x0 + bw - rad).toFixed(1) + ' Q' + (x0 + bw).toFixed(1) + ',' + top.toFixed(1) + ' ' + (x0 + bw).toFixed(1) + ',' + (top + rad).toFixed(1) +
+                                ' V' + (top + h).toFixed(1) + ' Z" style="fill:' + se.color + '"/>');
+                        } else {
+                            parts.push('<rect x="' + x0.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" style="fill:' + se.color + '"/>');
+                        }
+                        base += v;
+                    });
+                    if (r.mark) parts.push('<line x1="' + (x0 + bw / 2).toFixed(1) + '" y1="' + (padT + plotH + 2) + '" x2="' + (x0 + bw / 2).toFixed(1) + '" y2="' + (padT + plotH + 7) + '" style="stroke:var(--ink-soft)" stroke-width="2" stroke-linecap="round"/>');
+                });
+                (opts.xLabels || []).forEach(function(xl, j, all) {
+                    var cx = padL + xl[0] * slot + slot / 2;
+                    var anchor = j === 0 && all.length > 1 ? 'start' : (j === all.length - 1 && all.length > 1 ? 'end' : 'middle');
+                    if (anchor === 'start') cx = padL + xl[0] * slot;
+                    if (anchor === 'end') cx = padL + (xl[0] + 1) * slot;
+                    parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '" ' + t + '>' + escapeHtml(xl[1]) + '</text>');
+                });
+                parts.push('<rect class="sa-hover" x="0" y="' + padT + '" width="' + bw.toFixed(1) + '" height="' + plotH + '" style="fill:var(--ink-soft);opacity:0.08;visibility:hidden"/>');
+                parts.push('<rect x="' + padL + '" y="0" width="' + plotW + '" height="' + (padT + plotH + 8) + '" fill="transparent"/>');
+                parts.push('</svg>');
+
+                var wrap = saEl('div', 'takings-chart-wrap', parts.join(''));
+                var tip = saEl('div', 'takings-tip');
+                tip.hidden = true;
+                wrap.appendChild(tip);
+                container.appendChild(wrap);
+                var svg = wrap.querySelector('svg'), hover = svg.querySelector('.sa-hover');
+                function show(evt) {
+                    var rect = svg.getBoundingClientRect();
+                    var sx = ((evt.clientX - rect.left) / rect.width) * W;
+                    var i = Math.max(0, Math.min(n - 1, Math.floor((sx - padL) / slot)));
+                    var r = rows[i];
+                    hover.setAttribute('x', (padL + i * slot + gap / 2).toFixed(1));
+                    hover.style.visibility = 'visible';
+                    tip.innerHTML = '<strong>' + escapeHtml(r.tip || r.label) + '</strong>' +
+                        (series.length > 1 ? '<div class="row"><span>Total</span><span>' + saNum(totals[i]) + '</span></div>' : '') +
+                        series.slice().reverse().map(function(se) {
+                            return '<div class="row"><span><span class="swatch-dot" style="background:' + se.color + '"></span>' + escapeHtml(se.name) + '</span><span>' + saNum(r.values[se.key] || 0) + '</span></div>';
+                        }).join('');
+                    tip.hidden = false;
+                    var px = ((padL + i * slot + slot / 2) / W) * rect.width, tw = tip.offsetWidth;
+                    tip.style.left = Math.max(0, Math.min(rect.width - tw, px + 12 > rect.width - tw ? px - tw - 12 : px + 12)) + 'px';
+                    tip.style.top = '4px';
+                }
+                function hide() { tip.hidden = true; hover.style.visibility = 'hidden'; }
+                svg.addEventListener('pointermove', show);
+                svg.addEventListener('pointerdown', show);
+                svg.addEventListener('pointerleave', hide);
+            }
+
+            function saDayList(from, to) {
+                var days = [], d = new Date(from + 'T00:00:00Z'), last = new Date(to + 'T00:00:00Z');
+                while (d <= last && days.length < 400) { days.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+                return days;
+            }
+            function saHourLabel(h) { return String(h).padStart(2, '0') + ':00'; }
 
             function renderSiteActivity(data) {
                 document.getElementById('siteActivityLoading').classList.add('admin-hidden');
                 var container = document.getElementById('siteActivityContent');
                 container.innerHTML = '';
 
-                var intro = document.createElement('p');
-                intro.className = 'no-match-empty';
-                intro.textContent = 'Views of the live tracking page (track.html). Cookie-free and anonymous \u2014 no IP addresses or visitor IDs are stored, so only view counts are shown. Records are deleted after 13 months.';
-                container.appendChild(intro);
-
-                var stats = document.createElement('div');
-                stats.className = 'search-stats-row';
-                [
-                    ['Total views', data.totals.totalViews],
-                    ['Last 24 hours', data.totals.views24h],
-                    ['Last 7 days', data.totals.views7d]
-                ].forEach(function(row) {
-                    var stat = document.createElement('div');
-                    stat.className = 'search-stat';
-                    stat.innerHTML = '<div class="search-stat-value">' + row[1] + '</div><div class="search-stat-label">' + escapeHtml(row[0]) + '</div>';
-                    stats.appendChild(stat);
+                // Range picker + export, one row above everything.
+                var head = saEl('div', 'sa-head');
+                var picker = saEl('div', 'sa-range');
+                picker.setAttribute('role', 'group');
+                picker.setAttribute('aria-label', 'Date range');
+                SA_RANGES.forEach(function(r) {
+                    var b = saEl('button', 'sa-range-btn' + (r[0] === data.range ? ' active' : ''), escapeHtml(r[1]));
+                    b.type = 'button';
+                    b.setAttribute('aria-pressed', r[0] === data.range ? 'true' : 'false');
+                    b.addEventListener('click', function() { if (r[0] !== siteActivityRange) loadSiteActivity(r[0]); });
+                    picker.appendChild(b);
                 });
-                container.appendChild(stats);
+                head.appendChild(picker);
+                var exp = saEl('div', 'sa-head-tools', '<button type="button" class="admin-btn small" data-export="page-views">&#11015; Export CSV</button>' +
+                    '<button type="button" class="admin-btn small secondary" id="saRefresh" aria-label="Refresh">&#8635;</button>');
+                head.appendChild(exp);
+                container.appendChild(head);
+                wireActivityExportButtons(exp);
+                exp.querySelector('#saRefresh').addEventListener('click', function() { loadSiteActivity(); });
 
-                var exportRow = document.createElement('div');
-                exportRow.className = 'add-row-form sa-export';
-                exportRow.innerHTML = '<button type="button" class="admin-btn small" data-export="page-views">&#11015; Export page views (CSV)</button>' +
-                    '<span class="no-match-empty" style="margin:0">Every page on the site, not just the tracker.</span>';
-                container.appendChild(exportRow);
-                wireActivityExportButtons(exportRow);
+                // Headline tiles (fixed, whatever the range).
+                var tl = data.tiles;
+                var diff = tl.today - tl.yesterdaySameTime;
+                var vsText = tl.yesterdaySameTime > 0
+                    ? (diff >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round((diff / tl.yesterdaySameTime) * 100)) + '% vs this time yesterday'
+                    : (tl.today > 0 ? 'None by this time yesterday' : 'No views yet today');
+                var tiles = saEl('div', 'search-stats-row sa-tiles');
+                [
+                    ['Today so far', tl.today, vsText],
+                    ['Live tracker today', tl.todayTracker, tl.today ? Math.round((tl.todayTracker / tl.today) * 100) + '% of today’s views' : ''],
+                    ['Yesterday', tl.yesterday, ''],
+                    ['Last 7 days', tl.last7, ''],
+                    ['Season total', tl.season, 'Since ' + shortDay(data.seasonFrom)]
+                ].forEach(function(s) {
+                    tiles.appendChild(saEl('div', 'search-stat', '<div class="search-stat-value">' + saNum(s[1]) + '</div><div class="search-stat-label">' + escapeHtml(s[0]) + '</div>' +
+                        (s[2] ? '<div class="sa-stat-sub">' + escapeHtml(s[2]) + '</div>' : '')));
+                });
+                container.appendChild(tiles);
 
-                var dailyTitle = document.createElement('div');
-                dailyTitle.className = 'search-activity-subtitle';
-                dailyTitle.textContent = 'Last 14 days';
-                container.appendChild(dailyTitle);
+                var rangeTotal = data.pages.reduce(function(n, p) { return n + p.views; }, 0);
+                var nightSet = {};
+                data.nights.forEach(function(nn) { nightSet[nn.day] = nn.route; });
 
-                if (data.daily.length === 0) {
-                    var empty = document.createElement('p');
-                    empty.className = 'no-match-empty';
-                    empty.textContent = 'No views logged yet.';
-                    container.appendChild(empty);
-                    return;
+                // Timeline: by hour for Today, by day otherwise.
+                var tlSec = saSection(container, 'Views over time', saPlural(rangeTotal, 'page view') + ' ' + saRangeLabel(data) + '.');
+                var tlRows, xLabels, tableRows;
+                if (data.range === 'today') {
+                    var nowHour = parseInt(new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }), 10);
+                    tlRows = data.hourly.map(function(h) {
+                        return { label: saHourLabel(h.hour), tip: saHourLabel(h.hour) + '–' + saHourLabel((h.hour + 1) % 24) + (h.hour > nowHour ? ' (not yet)' : ''), values: h };
+                    });
+                    xLabels = [[0, '00:00'], [6, '06:00'], [12, '12:00'], [18, '18:00'], [23, '23:00']];
+                    tableRows = data.hourly.filter(function(h) { return h.site + h.tracker > 0; }).map(function(h) { return [saHourLabel(h.hour), h.site + h.tracker, h.site, h.tracker]; });
+                } else {
+                    var start = data.from;
+                    if (data.range === 'season' && data.daily.length) start = data.daily[0].day; // skip the empty summer
+                    var byDay = {};
+                    data.daily.forEach(function(d) { byDay[d.day] = d; });
+                    var days = saDayList(start, data.to);
+                    tlRows = days.map(function(day) {
+                        var d = byDay[day] || { site: 0, tracker: 0 };
+                        return { label: shortDay(day), tip: shortDay(day) + (nightSet[day] ? ' · ' + nightSet[day] : ''), values: d, mark: !!nightSet[day] };
+                    });
+                    xLabels = days.length > 1 ? [[0, shortDay(days[0])], [days.length - 1, shortDay(days[days.length - 1])]] : [[0, shortDay(days[0])]];
+                    if (days.length > 4) xLabels.splice(1, 0, [Math.floor((days.length - 1) / 2), shortDay(days[Math.floor((days.length - 1) / 2)])]);
+                    tableRows = days.slice().reverse().map(function(day) { var d = byDay[day] || { site: 0, tracker: 0 }; return [shortDay(day) + (nightSet[day] ? ' (route night)' : ''), d.site + d.tracker, d.site, d.tracker]; });
+                }
+                saBarChart(tlSec, { rows: tlRows, series: SA_SERIES, aria: 'Page views ' + saRangeLabel(data) + ', stacked by live tracker and rest of site', xLabels: xLabels });
+                var lg = saLegend(SA_SERIES);
+                if (data.range !== 'today') lg.appendChild(saEl('span', null, '| = route night'));
+                tlSec.appendChild(lg);
+                tlSec.appendChild(saTableView('Show as table', [data.range === 'today' ? 'Hour' : 'Day', 'Total', 'Rest of site', 'Live tracker'], tableRows));
+
+                // Time of day across the range (Today's timeline already is this).
+                if (data.range !== 'today') {
+                    var hodSec = saSection(container, 'Busiest times of day', 'All views ' + saRangeLabel(data) + ', added up by hour (UK time).');
+                    saBarChart(hodSec, {
+                        rows: data.hourly.map(function(h) { return { label: saHourLabel(h.hour), tip: saHourLabel(h.hour) + '–' + saHourLabel((h.hour + 1) % 24), values: h }; }),
+                        series: SA_SERIES, aria: 'Page views by hour of day ' + saRangeLabel(data),
+                        xLabels: [[0, '00:00'], [6, '06:00'], [12, '12:00'], [18, '18:00'], [23, '23:00']]
+                    });
+                    hodSec.appendChild(saLegend(SA_SERIES));
                 }
 
-                var table = document.createElement('table');
-                table.className = 'admin-table';
-                table.innerHTML = '<thead><tr><th>Date</th><th>Views</th></tr></thead>';
-                var tbody = document.createElement('tbody');
-                data.daily.forEach(function(d) {
-                    var tr = document.createElement('tr');
-                    var when = new Date(d.day).toLocaleDateString('en-GB', {
-                        weekday: 'short', day: 'numeric', month: 'short'
+                // Most popular pages, with average visible time.
+                var pgSec = saSection(container, 'Most popular pages',
+                    'Avg time = how long the page was on screen per view' + (data.timeOnPageFrom > data.from ? ' (measured from ' + shortDay(data.timeOnPageFrom) + ')' : '') + '.');
+                if (!data.pages.length) {
+                    pgSec.appendChild(saEl('p', 'no-match-empty', 'No page views in this range yet.'));
+                } else {
+                    var maxPage = data.pages[0].views;
+                    var list = saEl('div', 'night-rows');
+                    data.pages.forEach(function(p) {
+                        var share = rangeTotal ? Math.round((p.views / rangeTotal) * 1000) / 10 : 0;
+                        var color = p.page === '/track' ? 'var(--sa-tracker)' : 'var(--sa-site)';
+                        list.appendChild(saEl('div', 'night-row',
+                            '<div class="night-row-top"><span class="night-row-name">' + escapeHtml(saPageName(p.page)) + ' <small>' + escapeHtml(p.page) + '</small></span>' +
+                            '<span class="night-row-total">' + saNum(p.views) + '</span></div>' +
+                            '<div class="channel-track"><div class="channel-fill" style="width:' + ((p.views / maxPage) * 100).toFixed(2) + '%;background:' + color + '"></div></div>' +
+                            '<div class="night-row-sub">' + share + '% of views · avg time ' + escapeHtml(saDuration(p.avgSeconds)) +
+                            (p.visibleSeconds ? ' · ' + escapeHtml(saDuration(p.visibleSeconds)) + ' in total' : '') + '</div>'));
                     });
-                    tr.innerHTML =
-                        '<td>' + escapeHtml(when) + '</td>' +
-                        '<td>' + d.views + '</td>';
-                    tbody.appendChild(tr);
+                    pgSec.appendChild(list);
+                }
+
+                // Button clicks.
+                var clicks = {};
+                data.events.forEach(function(e) {
+                    var c = clicks[e.type] || (clicks[e.type] = { type: e.type, count: 0, details: {} });
+                    c.count += e.count;
+                    if (e.detail && (e.type === 'mobile_menu_click' || e.type === 'tab_switch')) c.details[e.detail] = (c.details[e.detail] || 0) + e.count;
                 });
-                table.appendChild(tbody);
-                var tableScroll = document.createElement('div');
-                tableScroll.className = 'table-scroll';
-                tableScroll.appendChild(table);
-                container.appendChild(tableScroll);
+                var clickList = Object.keys(clicks).map(function(k) { return clicks[k]; }).sort(function(a, b) { return b.count - a.count; });
+                var ckSec = saSection(container, 'Button clicks', 'Taps on tracked buttons and links ' + saRangeLabel(data) + '. "Per 100 views" compares with all page views in the range.');
+                if (!clickList.length) {
+                    ckSec.appendChild(saEl('p', 'no-match-empty', 'No clicks logged in this range yet.'));
+                } else {
+                    var maxClick = clickList[0].count;
+                    var cl = saEl('div', 'night-rows');
+                    clickList.forEach(function(c) {
+                        var name = SA_EVENT_NAMES[c.type] || c.type.replace(/_/g, ' ');
+                        var det = Object.keys(c.details).sort(function(a, b) { return c.details[b] - c.details[a]; })
+                            .map(function(k) { return k + ' ' + saNum(c.details[k]); }).join(' · ');
+                        var per100 = rangeTotal ? (c.count / rangeTotal * 100).toFixed(1) : '—';
+                        cl.appendChild(saEl('div', 'night-row',
+                            '<div class="night-row-top"><span class="night-row-name">' + escapeHtml(name) + '</span><span class="night-row-total">' + saNum(c.count) + '</span></div>' +
+                            '<div class="channel-track"><div class="channel-fill" style="width:' + ((c.count / maxClick) * 100).toFixed(2) + '%;background:var(--santa-green)"></div></div>' +
+                            '<div class="night-row-sub">' + per100 + ' per 100 views' + (det ? ' · ' + escapeHtml(det) : '') + '</div>'));
+                    });
+                    ckSec.appendChild(cl);
+                }
+
+                renderSiteActivityTracker(container, data);
+
+                container.appendChild(saEl('p', 'no-match-empty sa-footnote', escapeHtml(
+                    'Cookie-free and anonymous: no IP addresses or visitor IDs are stored, so these are counts of views, not people, and visitors who turn analytics off aren’t counted. Records are deleted after 13 months. Updated ' +
+                    new Date(data.generatedAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + '.')));
             }
+
+            function renderSiteActivityTracker(container, data) {
+                var sec = saSection(container, 'Live tracker by route night', null);
+                var night = data.latestNight;
+                if (!night) {
+                    sec.appendChild(saEl('p', 'no-match-empty', 'No route nights yet this season.'));
+                    return;
+                }
+                var isToday = night.day === data.today;
+                sec.appendChild(saEl('p', 'sa-note', escapeHtml((isToday ? 'Tonight' : (saDayList(night.day, data.today).length === 2 ? 'Last night' : 'Latest night')) + ': ' + shortDay(night.day) + ' · ' + night.route +
+                    ' · tracking ' + night.window.start + '–' + night.window.end)));
+                var tiles = saEl('div', 'search-stats-row');
+                [
+                    ['Tracker views that day', saNum(night.trackerViews)],
+                    ['During tracking', saNum(night.trackerInWindow)],
+                    [night.busiest ? 'Busiest 15 min · ' + saPlural(night.busiest.views, 'view') : 'Busiest 15 min', night.busiest ? night.busiest.slot : '—']
+                ].forEach(function(s) {
+                    tiles.appendChild(saEl('div', 'search-stat', '<div class="search-stat-value">' + escapeHtml(s[1]) + '</div><div class="search-stat-label">' + escapeHtml(s[0]) + '</div>'));
+                });
+                sec.appendChild(tiles);
+
+                // 15-minute slots, 16:00-23:45, tracking window shaded.
+                var byslot = {};
+                (night.bins || []).forEach(function(b) { byslot[b.slot] = b.views; });
+                var slots = [];
+                for (var h = 16; h < 24; h++) [0, 15, 30, 45].forEach(function(m) { slots.push(String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')); });
+                var i0 = slots.findIndex(function(s) { return s >= night.window.start; });
+                var i1 = slots.findIndex(function(s) { return s >= night.window.end; });
+                if (i0 < 0) i0 = slots.length;
+                if (i1 < 0) i1 = slots.length;
+                var trackerSeries = [{ key: 'tracker', name: 'Live tracker views', color: 'var(--sa-tracker)' }];
+                saBarChart(sec, {
+                    rows: slots.map(function(s, i) {
+                        var end = slots[i + 1] || '24:00';
+                        return { label: s, tip: s + '–' + end, values: { tracker: byslot[s] || 0 } };
+                    }),
+                    series: trackerSeries,
+                    aria: 'Live tracker views in 15-minute slots on ' + shortDay(night.day),
+                    xLabels: [[0, '16:00'], [8, '18:00'], [16, '20:00'], [24, '22:00'], [31, '23:45']],
+                    band: [i0, i1]
+                });
+                sec.appendChild(saEl('div', 'takings-legend', '<span><span class="swatch-dot" style="background:var(--sa-tracker)"></span>Views per 15 minutes</span>' +
+                    '<span><span class="swatch-dot" style="background:var(--surface-muted);outline:1px solid var(--border-subtle)"></span>Tracking window</span>'));
+
+                if (data.nights.length > 1) {
+                    var tbl = '<table class="admin-table sa-nights"><thead><tr><th>Night</th><th>All views</th><th>Tracker</th><th>During tracking</th><th>Busiest</th></tr></thead><tbody>' +
+                        data.nights.slice().reverse().map(function(nn) {
+                            return '<tr><td>' + escapeHtml(shortDay(nn.day)) + '<small>' + escapeHtml(nn.route) + '</small></td>' +
+                                '<td>' + saNum(nn.siteViews) + '</td><td>' + saNum(nn.trackerViews) + '</td><td>' + saNum(nn.trackerInWindow) + '</td>' +
+                                '<td>' + (nn.busiest ? escapeHtml(nn.busiest.slot) + '<small>' + saPlural(nn.busiest.views, 'view') + '</small>' : '—') + '</td></tr>';
+                        }).join('') + '</tbody></table>';
+                    sec.appendChild(saEl('div', 'search-activity-subtitle sa-sub2', 'Every route night this season'));
+                    sec.appendChild(saEl('div', 'table-scroll', tbl));
+                }
+            }
+
+            // Redraw charts at the new width when the phone rotates etc.
+            var saResizeTimer = null;
+            window.addEventListener('resize', function() {
+                clearTimeout(saResizeTimer);
+                saResizeTimer = setTimeout(function() {
+                    var tab = document.getElementById('tab-site-activity');
+                    if (siteActivityData && tab && !tab.classList.contains('admin-hidden')) renderSiteActivity(siteActivityData);
+                }, 250);
+            });
 
             function formatDateLabel(iso) {
                 return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', {
@@ -6773,6 +7106,7 @@
                     });
                     if (btn.dataset.tab === 'qr-signs') loadQrSigns();
                     if (btn.dataset.tab === 'takings') loadTakings();
+                    if (btn.dataset.tab === 'site-activity') loadSiteActivity();
                     syncSectionSwitch();
                 });
             });
