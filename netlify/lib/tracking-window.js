@@ -40,6 +40,46 @@ export function londonLocalStamp(date) {
   return `${londonDateString(date)}T${londonTimeString(date)}:00`;
 }
 
+// TruTrak local stamp (UK wall-clock, no offset) -> epoch ms, or NaN if it
+// can't be read. Accepts "2026-12-05T18:42:10" (what TruTrak sends) and,
+// defensively, "05/12/2026 18:42:10". Tries GMT then BST and keeps the one
+// that formats back to the same London wall-clock time.
+export function londonStampToMs(stamp) {
+  const s = String(stamp || '').trim();
+  let y, mo, d, h, mi, sec;
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (m) { [, y, mo, d, h, mi, sec] = m; }
+  else if ((m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})[T ](\d{2}):(\d{2})(?::(\d{2}))?/))) { [, d, mo, y, h, mi, sec] = m; }
+  else return NaN;
+  const asUtc = Date.UTC(+y, +mo - 1, +d, +h, +mi, +(sec || 0));
+  if (!Number.isFinite(asUtc)) return NaN;
+  const wanted = `${y}-${mo}-${d}T${h}:${mi}`;
+  for (const offsetMs of [0, 3600000]) {
+    const candidate = new Date(asUtc - offsetMs);
+    if (londonLocalStamp(candidate).slice(0, 16) === wanted) return candidate.getTime();
+  }
+  return asUtc; // a wall-clock time skipped by the spring-forward hour
+}
+
+// How old (in minutes) the sleigh's last GPS fix may be before the public
+// map stops showing it -- settings.tracking_stale_minutes, 5-240, default 30.
+// A fix only advances when the sleigh moves, so this also hides the marker
+// if it's sat still that long; and it stops a tracker that was switched off
+// at the storage location (and not back on before the next route night)
+// from revealing where the sleigh is kept.
+export const DEFAULT_STALE_MINUTES = 30;
+export function staleMinutes(settings) {
+  const n = parseInt(String((settings && settings.tracking_stale_minutes) || '').trim(), 10);
+  return Number.isInteger(n) && n >= 5 && n <= 240 ? n : DEFAULT_STALE_MINUTES;
+}
+
+// True if the fix is too old to show -- or unreadable (fail closed).
+export function isPositionStale(updatedAt, nowMs, minutes) {
+  const fixMs = londonStampToMs(updatedAt);
+  if (!Number.isFinite(fixMs)) return true;
+  return nowMs - fixMs > minutes * 60000;
+}
+
 // The next London midnight after `date`, as a Date (handles GMT/BST).
 export function londonMidnightAfter(date) {
   const today = londonDateString(date);

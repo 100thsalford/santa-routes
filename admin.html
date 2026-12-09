@@ -1550,6 +1550,11 @@
                         <div id="trutrakAssetsResult" class="admin-status"></div>
                     </div>
                     <div>
+                        <label for="trackingStaleMinutes">Hide the sleigh on the live map if its last GPS fix is older than (minutes)</label>
+                        <input type="number" id="trackingStaleMinutes" min="5" max="240" step="1" placeholder="30">
+                        <p class="field-hint" style="font-size:0.8rem;color:#666;margin:0.35rem 0 0;">Stops an old position (e.g. where the sleigh is stored) showing if the tracker wasn't switched back on. The fix only updates when the sleigh moves, so a long stop also hides it until it moves again. Blank = 30.</p>
+                    </div>
+                    <div>
                         <label for="signupCode">Volunteer sign-up code &mdash; people need this to register on the helpout page</label>
                         <input type="text" id="signupCode" placeholder="Blank = registration closed" autocomplete="off" spellcheck="false">
                         <div class="settings-hint" id="signupLinkHint"></div>
@@ -4073,6 +4078,7 @@
                 document.getElementById('riskAssessmentText').value = adminData.settings.risk_assessment_text || '';
                 document.getElementById('riskAssessmentUrl').value = adminData.settings.risk_assessment_url || '';
                 document.getElementById('trutrakAssetRegistration').value = adminData.settings.trutrak_asset_registration || '';
+                document.getElementById('trackingStaleMinutes').value = adminData.settings.tracking_stale_minutes || '';
                 document.getElementById('signupCode').value = adminData.settings.signup_code || '';
                 document.getElementById('registrationNotifyEmail').value = adminData.settings.registration_notify_email || '';
                 updateSignupLinkHint();
@@ -4106,6 +4112,7 @@
                     risk_assessment_text: document.getElementById('riskAssessmentText').value,
                     risk_assessment_url: document.getElementById('riskAssessmentUrl').value,
                     trutrak_asset_registration: document.getElementById('trutrakAssetRegistration').value,
+                    tracking_stale_minutes: document.getElementById('trackingStaleMinutes').value,
                     signup_code: document.getElementById('signupCode').value,
                     registration_notify_email: document.getElementById('registrationNotifyEmail').value
                 }, 'settingsStatus', 'Settings saved.');

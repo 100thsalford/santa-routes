@@ -2,7 +2,7 @@
 // override) in netlify/lib/tracking-window.js. Plain Node, no deps:
 //   node tests/tracking-window.test.mjs
 import assert from 'node:assert/strict';
-import { trackingWindow, activeOverride, londonMidnightAfter } from '../netlify/lib/tracking-window.js';
+import { trackingWindow, activeOverride, londonMidnightAfter, londonStampToMs, staleMinutes, isPositionStale } from '../netlify/lib/tracking-window.js';
 
 const at = (iso) => new Date(iso);
 const route = { tracking_end_time: '21:30' };
@@ -44,3 +44,24 @@ assert.equal(londonMidnightAfter(at('2026-07-01T20:00:00Z')).toISOString(), '202
 assert.equal(londonMidnightAfter(at('2026-07-01T23:30:00Z')).toISOString(), '2026-07-02T23:00:00.000Z');
 
 console.log('tracking-window: all checks passed');
+
+// Stale GPS fix (settings.tracking_stale_minutes)
+// London stamps -> epoch, across GMT and BST
+assert.equal(londonStampToMs('2026-12-05T18:42:10'), Date.parse('2026-12-05T18:42:10Z'));
+assert.equal(londonStampToMs('2026-07-05T18:42:10'), Date.parse('2026-07-05T17:42:10Z'));
+assert.equal(londonStampToMs('05/12/2026 18:42:10'), Date.parse('2026-12-05T18:42:10Z'));
+assert.ok(Number.isNaN(londonStampToMs('')));
+assert.ok(Number.isNaN(londonStampToMs(null)));
+// Setting: default 30, range 5-240
+assert.equal(staleMinutes({}), 30);
+assert.equal(staleMinutes({ tracking_stale_minutes: '45' }), 45);
+assert.equal(staleMinutes({ tracking_stale_minutes: '2' }), 30);
+assert.equal(staleMinutes({ tracking_stale_minutes: 'abc' }), 30);
+// Fresh vs stale
+const nowMs = Date.parse('2026-12-09T18:00:00Z');
+assert.equal(isPositionStale('2026-12-09T17:45:00', nowMs, 30), false);
+assert.equal(isPositionStale('2026-12-09T17:30:00', nowMs, 30), false); // exactly 30 min still shown
+assert.equal(isPositionStale('2026-12-09T17:29:00', nowMs, 30), true);
+assert.equal(isPositionStale('2026-12-08T21:10:00', nowMs, 30), true);  // parked since last night
+assert.equal(isPositionStale(null, nowMs, 30), true);                   // unreadable -> hide
+assert.equal(isPositionStale('garbage', nowMs, 30), true);

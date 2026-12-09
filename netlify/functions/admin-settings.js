@@ -22,6 +22,7 @@ const ALLOWED_KEYS = [
   'trutrak_asset_registration',
   'tracking_window_start',
   'tracking_window_end',
+  'tracking_stale_minutes',
   'signup_code',
   'registration_notify_email'
 ];
@@ -143,6 +144,13 @@ async function handle(req, context) {
     for (const key of TIME_KEYS) {
       if (body[key] !== undefined && String(body[key]).trim() !== '' && !TIME_RE.test(String(body[key]).trim())) {
         return new Response(JSON.stringify({ error: key.replace(/_/g, ' ') + ' must be a 24hr time like 21:30' }), { status: 400, headers });
+      }
+    }
+
+    if (body.tracking_stale_minutes !== undefined) {
+      const v = String(body.tracking_stale_minutes).trim();
+      if (v !== '' && !(/^\d+$/.test(v) && +v >= 5 && +v <= 240)) {
+        return badRequest('Hide the sleigh after must be a whole number of minutes between 5 and 240 (blank = 30)');
       }
     }
 

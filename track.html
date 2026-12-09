@@ -81,6 +81,29 @@
             display: none;
         }
 
+        /* Small note over the map when the sleigh's last fix is too old --
+           unlike .map-overlay it leaves the route and trail visible. */
+        .map-note {
+            position: absolute;
+            top: 0.6rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 500;
+            max-width: calc(100% - 1.5rem);
+            background: rgba(250, 247, 242, 0.96);
+            border: 1px solid #8A8F96;
+            border-radius: 999px;
+            padding: 0.4rem 0.9rem;
+            font-size: 0.85rem;
+            color: var(--ink);
+            text-align: center;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+        }
+
+        .map-note[hidden] {
+            display: none;
+        }
+
         .map-overlay-icon {
             position: relative;
             font-size: 3rem;
@@ -209,6 +232,7 @@
 
         <div class="map-wrap">
             <div id="trackMap" role="region" aria-label="Live map of the sleigh's position"></div>
+            <div class="map-note" id="mapNote" hidden><span aria-hidden="true">📡</span> <span id="mapNoteText"></span></div>
             <div class="map-overlay" id="mapOverlay" hidden>
                 <div class="map-overlay-icon" aria-hidden="true">📡<span class="overlay-badge">❌</span></div>
                 <p class="map-overlay-title">Connection unavailable</p>
@@ -441,12 +465,30 @@
                 mapOverlayEl.hidden = true;
             }
 
+            var mapNoteEl = document.getElementById('mapNote');
+            var mapNoteTextEl = document.getElementById('mapNoteText');
+            function showMapNote(text) {
+                mapNoteTextEl.textContent = text || '';
+                mapNoteEl.hidden = false;
+            }
+            function hideMapNote() {
+                mapNoteEl.hidden = true;
+            }
+
+            // No usable position this poll -- take the sleigh off the map
+            // rather than leaving it where an earlier poll put it.
+            function removeSleighMarker() {
+                if (sleighMarker) { map.removeLayer(sleighMarker); sleighMarker = null; }
+                followBtn.hidden = true;
+            }
+
             function render(data) {
                 ensureMap();
                 drawRoute(data.routeTrack);
                 drawTrail(data.trail);
                 routeNameEl.textContent = data.routeName ? ('Tonight’s route: ' + data.routeName) : '';
                 hideMapOverlay(); // most states have a perfectly good map to show -- only the branches below re-show it
+                hideMapNote();
 
                 if (data.state !== 'active' || !data.position) setLocation(null);
 
@@ -463,8 +505,7 @@
                 if (data.state === 'after-window' || data.state === 'stopped') {
                     // No position or trail is sent once tracking stops --
                     // clear anything left over from earlier polls too.
-                    if (sleighMarker) { map.removeLayer(sleighMarker); sleighMarker = null; }
-                    followBtn.hidden = true;
+                    removeSleighMarker();
                     setStatus('<strong>That’s Santa done for tonight!</strong> Thanks for following along. Check <a href="index.html">the home page</a> for the next route.');
                     updatedAtEl.textContent = '';
                     return;
@@ -482,7 +523,17 @@
                     updateSleighMarker(data.position);
                     setLocation(data.position);
                     updatedAtEl.textContent = formatUpdatedAt(data.position.updatedAt);
+                } else if (data.positionStale) {
+                    // Last GPS fix too old -- the server sent no position.
+                    // Keep the route (and tonight's trail) on show.
+                    removeSleighMarker();
+                    var msg = data.positionError || "Waiting for Santa's next signal… check back in a few minutes.";
+                    setStatus('<strong>Tonight’s route is ' + (data.routeName || 'on') + '.</strong> ' + msg.replace(/[&<>"']/g, function(c) { return '&#' + c.charCodeAt(0) + ';'; }) +
+                        '<span class="refresh-note"><span aria-hidden="true">🔄</span> This page updates automatically about every 30 seconds.</span>');
+                    updatedAtEl.textContent = '';
+                    showMapNote(msg);
                 } else {
+                    removeSleighMarker();
                     setStatus('<strong>Santa is out right now!</strong>' +
                         '<span class="refresh-note"><span aria-hidden="true">🔄</span> This page updates automatically about every 30 seconds — no need to refresh.</span>');
                     updatedAtEl.textContent = '';
@@ -536,6 +587,9 @@
                     else if (o && o.mode === 'on') text = '🔒 Admin preview — tracker forced ON for everyone until ' + fmtTime(o.until) + '.';
                     else if (o && o.mode === 'off') text = '🔒 Admin preview — tracker forced OFF' + (o.until ? ' until ' + fmtTime(o.until) : ' until switched back to Auto') + '.';
                     else text = '🔒 Admin preview — no override (Auto). You’re seeing exactly what the public sees.';
+                    if (data.positionStale) {
+                        text += ' Sleigh hidden: last GPS fix ' + (formatGpsWhen(data.staleFixAt) || 'time unknown') + ' is older than ' + (data.staleMinutes || 30) + ' min.';
+                    }
                 }
                 previewBanner.textContent = text;
                 previewBanner.hidden = false;

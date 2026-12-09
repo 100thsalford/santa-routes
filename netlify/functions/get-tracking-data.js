@@ -8,6 +8,8 @@
 // FMT200 device fitted to the sleigh) plus a breadcrumb trail of where
 // it's actually been tonight (via TTAssetsTrail), shown alongside the
 // dashed planned route already drawn from route_dates.route_track.
+// A position whose GPS fix is older than settings.tracking_stale_minutes
+// (default 30) is withheld entirely -- see isPositionStale().
 //
 // Credentials (TRUTRAK_LOGIN/PASSWORD/SKEY) never leave this function --
 // the browser only ever sees the parsed position/trail JSON below.
@@ -38,7 +40,7 @@ import { getStore } from '@netlify/blobs';
 import { parseStringPromise } from 'xml2js';
 import { getUser } from '@netlify/identity';
 import { cdnCacheHeaders, CACHE_TAGS } from '../lib/cdn-cache.js';
-import { trackingWindow, londonDateString, londonLocalStamp } from '../lib/tracking-window.js';
+import { trackingWindow, londonDateString, londonLocalStamp, staleMinutes, isPositionStale } from '../lib/tracking-window.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -299,6 +301,21 @@ export default async (req, context) => {
 
     try {
       const position = await getCachedPosition(store, registration);
+      // Last fix too old (tracker switched off at the storage location, or
+      // the sleigh hasn't moved for a while): send no coordinates or
+      // street at all, so the public page can't reveal where it's parked.
+      const maxAgeMins = staleMinutes(settings);
+      if (isPositionStale(position.updatedAt, now.getTime(), maxAgeMins)) {
+        return reply({
+          ...live,
+          position: null,
+          positionStale: true,
+          trail,
+          positionError: "Waiting for Santa's next signal… check back in a few minutes.",
+          // Admin preview only: why it's hidden.
+          ...(preview ? { staleFixAt: position.updatedAt, staleMinutes: maxAgeMins } : {})
+        });
+      }
       return reply({ ...live, position, trail });
     } catch (err) {
       console.error('TruTrak fetch failed:', err);
