@@ -15,6 +15,7 @@ import { cacheSecondsFor } from '../lib/site-status-cache.js';
 import { activeAnnouncement } from '../lib/announcement.js';
 import { readSummary } from '../lib/square-takings.js';
 import { pollStore, pollContext, readCurrentPoll, publicPoll } from '../lib/poll.js';
+import { seasonPhase, nextSeasonYear, totalVisible, TOTAL_VISIBILITY_KEY } from '../lib/homepage-total.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -128,6 +129,12 @@ export default async (req, context) => {
       season.active = todayDate >= season.start && todayDate < season.end;
     }
 
+    // 'pre' | 'active' | 'post' | 'none' -- the homepage shows the big
+    // thank-you total once 'post', and the holding card's "back in December
+    // YYYY" year comes from nextYear.
+    season.phase = seasonPhase(season, todayDate);
+    season.nextYear = nextSeasonYear(season.phase, firstRouteDate, lastRouteDate);
+
     const nextRouteDate = routeDates.find((d) => d > todayDate) || null;
     const isRouteDay = routeDates.includes(todayDate);
 
@@ -181,7 +188,11 @@ export default async (req, context) => {
     } catch (err) {
       console.error('get-site-status: Square total unavailable:', err.message || err);
     }
-    const totalRaised = Math.round((cashRaised + squareRaised) * 100) / 100;
+    // Admin Takings tab can hide the homepage total (always, or just while
+    // the season is on). Hidden means left out of this public reply too.
+    const totalRaised = totalVisible(settings[TOTAL_VISIBILITY_KEY], season.phase)
+      ? Math.round((cashRaised + squareRaised) * 100) / 100
+      : null;
 
     // Homepage quick poll (lib/poll.js, /poll.js). Posting/closing it in
     // admin purges this cache. A Blobs hiccup just means no poll for now.

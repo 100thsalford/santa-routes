@@ -851,6 +851,9 @@
         .takings-head label { font-size: 0.85rem; color: var(--ink-soft); display: inline-flex; gap: 0.35rem; align-items: center; }
         .takings-head select { padding: 0.4rem 0.5rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; font-size: 0.9rem; background: var(--surface); }
         .takings-synced { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 0.75rem; }
+        .takings-homepage { margin: 0.35rem 0 0.25rem; }
+        .takings-homepage-hint { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 0.5rem; }
+        .takings-homepage-hint strong { color: var(--ink); }
         .takings-notice { background: #fff4e0; color: #6b4500; border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem; }
         .takings-hero { margin: 0 0 1rem; }
         .takings-hero-value { font-size: 2.2rem; font-weight: bold; color: var(--santa-green); line-height: 1.1; }
@@ -1790,6 +1793,18 @@
                     <label>Count Square payments from <input type="date" id="takingsCountFrom" class="field-date"></label>
                     <button type="button" class="admin-btn small secondary" id="takingsCountFromSave">Save</button>
                 </div>
+                <!-- Public homepage total: show / hide in season / hide
+                     (lib/homepage-total.js). Saves as soon as it changes. -->
+                <div class="takings-head takings-homepage" id="takingsHomepageRow" hidden>
+                    <label>Total on public homepage
+                        <select id="takingsHomepageTotal">
+                            <option value="show">Show</option>
+                            <option value="hide-in-season">Hide during the season</option>
+                            <option value="hide">Hide</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="takings-homepage-hint" id="takingsHomepageHint" role="status" aria-live="polite" hidden></p>
                 <p class="takings-synced" id="takingsSynced"></p>
                 <p id="takingsLoading" class="admin-loading">Loading takings...</p>
                 <div id="takingsContent"></div>
@@ -6773,6 +6788,50 @@
                 }
             });
 
+            var HOMEPAGE_TOTAL_HINTS = {
+                'show': 'Shown on the homepage: a slim “Raised so far” strip during the season, then a big thank-you card once the season switches off.',
+                'hide-in-season': 'Hidden while the season is on. It comes back as the big thank-you card once the season switches off (Dashboard › Settings: days after the last route date).',
+                'hide': 'Not shown on the homepage at all, including after the season.'
+            };
+
+            function showHomepageHint(value, prefix) {
+                var hint = document.getElementById('takingsHomepageHint');
+                hint.hidden = false;
+                hint.textContent = '';
+                if (prefix) {
+                    var b = document.createElement('strong');
+                    b.textContent = prefix + ' ';
+                    hint.appendChild(b);
+                }
+                hint.appendChild(document.createTextNode(HOMEPAGE_TOTAL_HINTS[value] || ''));
+            }
+
+            document.getElementById('takingsHomepageTotal').addEventListener('change', async function() {
+                var sel = this;
+                var value = sel.value;
+                var previous = takingsState.data && takingsState.data.homepageTotal;
+                sel.disabled = true;
+                showHomepageHint(value, 'Saving\u2026');
+                try {
+                    var res = await authedFetch(TAKINGS_ENDPOINT, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ op: 'set-homepage-total', value: value })
+                    });
+                    var data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Could not save');
+                    takingsState.data = data;
+                    renderTakings();
+                    updateDashboardTakings();
+                    showHomepageHint(data.homepageTotal, 'Saved.');
+                } catch (err) {
+                    if (previous) { sel.value = previous; showHomepageHint(previous); }
+                    alertTakings("Couldn't change the homepage total: " + err.message);
+                } finally {
+                    sel.disabled = false;
+                }
+            });
+
             function alertTakings(msg) {
                 var c = document.getElementById('takingsContent');
                 var p = document.createElement('p');
@@ -6809,6 +6868,12 @@
                     cf.value = data.countFrom;
                     cf.min = data.seasonYear + '-08-01';
                     cf.max = (data.seasonYear + 1) + '-07-31';
+                }
+                var hpSel = document.getElementById('takingsHomepageTotal');
+                document.getElementById('takingsHomepageRow').hidden = !data.homepageTotal;
+                if (data.homepageTotal) {
+                    hpSel.value = data.homepageTotal;
+                    showHomepageHint(data.homepageTotal);
                 }
                 document.getElementById('takingsSynced').textContent = data.squareConfigured
                     ? syncedAgo(data.syncedAt) + '.' + (data.countFrom ? ' Square payments before ' + shortDay(data.countFrom) + ' are ignored (other events).' : '') + ' A night runs until 4am, so a 12:30am donation counts for the night before.'
@@ -7097,6 +7162,9 @@
                 if (!card || !data || data.seasonYear !== data.currentSeason) return;
                 var t = data.totals;
                 card.querySelector('.stat-card-value').textContent = money(t.total);
+                card.querySelector('.stat-card-label').textContent = 'This season · ' +
+                    (data.homepageTotal === 'hide' ? 'hidden on homepage · ' : data.homepageTotal === 'hide-in-season' ? 'hidden on homepage till season ends · ' : '') +
+                    'tap for takings';
                 card.querySelector('.stat-card-split').innerHTML = CHANNELS.map(function(ch) {
                     return '<span><span class="swatch-dot ch-' + ch.key + '"></span>' + ch.short + ' ' + money(t[ch.key]) + '</span>';
                 }).join('');

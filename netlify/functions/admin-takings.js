@@ -10,6 +10,9 @@
 // POST { op: 'set-count-from', date: 'YYYY-MM-DD' }
 //                        only count Square payments from this night on
 //                        (earlier ones were other events), then re-sync
+// POST { op: 'set-homepage-total', value: 'show'|'hide-in-season'|'hide' }
+//                        show or hide the public homepage total (see
+//                        lib/homepage-total.js), then return the report
 //
 // Requires a logged-in Identity user with the 'admin' role.
 
@@ -21,6 +24,7 @@ import {
   seasonYearFor, seasonBounds, setCountFrom, countFromFor
 } from '../lib/square-takings.js';
 import { purgePublicCache, CACHE_TAGS } from '../lib/cdn-cache.js';
+import { TOTAL_VISIBILITY, TOTAL_VISIBILITY_KEY, normaliseVisibility } from '../lib/homepage-total.js';
 
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
@@ -34,13 +38,14 @@ function londonToday() {
 
 async function report(db, seasonYear, syncError) {
   const { from, to } = seasonBounds(seasonYear);
-  const [nightRows, memberRows] = await Promise.all([
+  const [nightRows, memberRows, visibilityRows] = await Promise.all([
     db.sql`
       SELECT to_char(rd.event_date, 'YYYY-MM-DD') AS date, r.name AS route_name, rd.amount_collected
       FROM route_dates rd JOIN routes r ON r.id = rd.route_id
       WHERE rd.event_date BETWEEN ${from} AND ${to}
       ORDER BY rd.event_date, r.display_order NULLS LAST, r.name`,
-    db.sql`SELECT square_team_member_id FROM volunteers WHERE square_team_member_id IS NOT NULL`
+    db.sql`SELECT square_team_member_id FROM volunteers WHERE square_team_member_id IS NOT NULL`,
+    db.sql`SELECT value FROM settings WHERE key = ${TOTAL_VISIBILITY_KEY}`
   ]);
   const configured = squareConfigured();
   if (configured) await rememberMemberIds(memberRows.map((r) => r.square_team_member_id));
@@ -62,6 +67,7 @@ async function report(db, seasonYear, syncError) {
   out.squareConfigured = configured;
   out.countFrom = configured ? countFromFor(await readConfig(), seasonYear) : null;
   out.currentSeason = seasonYearFor(londonToday());
+  out.homepageTotal = normaliseVisibility(visibilityRows[0] && visibilityRows[0].value);
   if (syncError) out.syncError = syncError;
   return out;
 }
@@ -77,6 +83,15 @@ export default async (req) => {
 
     if (req.method === 'POST') {
       const body = await req.json().catch(() => ({}));
+      if (body.op === 'set-homepage-total') {
+        if (!TOTAL_VISIBILITY.includes(body.value)) return json({ error: 'Unknown homepage total setting' }, 400);
+        await db.sql`
+          INSERT INTO settings (key, value, updated_at) VALUES (${TOTAL_VISIBILITY_KEY}, ${body.value}, NOW())
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+        `;
+        await purgePublicCache([CACHE_TAGS.siteStatus], { retry: true });
+        return json(await report(db, current));
+      }
       if (body.op !== 'sync' && body.op !== 'set-count-from') return json({ error: 'Unknown op' }, 400);
       if (body.op === 'set-count-from') {
         try { await setCountFrom(current, String(body.date || '')); } catch (err) { return json({ error: err.message }, 400); }

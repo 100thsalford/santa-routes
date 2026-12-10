@@ -90,6 +90,36 @@
 
         .total-raised-card[hidden] { display: none; }
 
+        .total-raised-thanks { display: none; }
+
+        /* After the season: a big thank-you hero at the top of the page. */
+        .total-raised-card.season-over {
+            max-width: 800px;
+            padding: 2.5rem 1.5rem;
+            border: 3px solid #d4af37;
+            background: radial-gradient(circle at 50% 0%, #1f7a45 0%, #165b33 45%, #0f4529 100%);
+        }
+
+        .total-raised-card.season-over .total-raised-thanks {
+            display: block;
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #ffffff;
+            margin: 0 0 0.75rem;
+            line-height: 1.2;
+        }
+
+        .total-raised-card.season-over .total-raised-label {
+            font-size: 1.3rem;
+            font-weight: normal;
+            color: #e0e0e0;
+            margin: 0;
+        }
+
+        .total-raised-card.season-over .total-raised-amount {
+            font-size: 4.5rem;
+        }
+
         .total-raised-card.in-season {
             display: flex;
             flex-wrap: wrap;
@@ -133,6 +163,14 @@
                 font-size: 1rem;
             }
 
+            .total-raised-card.season-over .total-raised-thanks {
+                font-size: 1.6rem;
+            }
+
+            .total-raised-card.season-over .total-raised-amount {
+                font-size: 3.2rem;
+            }
+
             .holding-card {
                 padding: 1.5rem;
                 margin: 1rem auto;
@@ -172,22 +210,27 @@
     </header>
 
     <main class="container" id="main" tabindex="-1">
-        <!-- Holding Page Card - See You in 2026 -->
-        <div class="holding-card off-season-only">
-            <img src="santa-relaxing.jpg" alt="Santa and his elves servicing the sleigh in the workshop, getting ready for next season">
-            <h2 class="holding-title">Coming soon!</h2>
-            <div class="holding-subtitle">
-                We'll be back in December 2026. Santa and his elves at 100th Salford St Luke's are already in the workshop getting the sleigh ready!
-            </div>
-        </div>
-
-        <!-- Total Raised Card: the big card off-season; during the season a
-             slim "raised so far" strip (.in-season) so it doesn't push the
-             mobile menu down, shown once the first night's total is in. -->
+        <!-- Total Raised Card: during the season a slim "raised so far"
+             strip (.in-season) so it doesn't push the mobile menu down, shown
+             once the first night's total is in; once the season switches off,
+             a big thank-you hero (.season-over) above the holding card. Never
+             shown when the admin Takings tab hides it (the status feed then
+             sends no total). -->
         <div class="total-raised-card" id="totalRaisedCard" hidden>
+            <h2 class="total-raised-thanks">Thank you, Salford! <span aria-hidden="true">🎅</span></h2>
             <div class="total-raised-label" id="totalRaisedLabel">Total Raised</div>
             <div class="total-raised-amount" id="totalRaisedAmount">£0.00</div>
             <div class="total-raised-subtitle">for 100th Salford Scout Group</div>
+        </div>
+
+        <!-- Holding Page Card: "Coming soon!" before the season, "See you
+             next Christmas!" after it; the year comes from the route dates. -->
+        <div class="holding-card off-season-only">
+            <img src="santa-relaxing.jpg" alt="Santa and his elves servicing the sleigh in the workshop, getting ready for next season">
+            <h2 class="holding-title" id="holdingTitle">Coming soon!</h2>
+            <div class="holding-subtitle">
+                We'll be back in December <span id="holdingYear">2026</span>. Santa and his elves at 100th Salford St Luke's are already in the workshop getting the sleigh ready!
+            </div>
         </div>
 
         <!-- Mobile Navigation Menu (only visible on mobile) -->
@@ -475,17 +518,29 @@
                 });
             }
 
-            // Off-season: the big card with last season's final total.
-            // In season: a slim "Raised so far" strip, once there's
-            // something to show (no "£0.00" before the first night's total).
-            function applyTotalRaised(totalRaised, isSeasonActive) {
+            // In season: a slim "Raised so far" strip. Once the season has
+            // switched off: the big thank-you card. Only once there's
+            // something to show (no "£0.00" before the first night's total),
+            // and not at all when the admin has hidden it (no total sent).
+            function applyTotalRaised(totalRaised, season) {
                 var card = document.getElementById('totalRaisedCard');
                 var el = document.getElementById('totalRaisedAmount');
                 if (!card || !el || typeof totalRaised !== 'number') return;
+                var phase = season.phase || (season.active ? 'active' : 'post');
+                var isSeasonActive = phase === 'active';
+                var isOver = phase === 'post';
                 el.textContent = '£' + totalRaised.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                document.getElementById('totalRaisedLabel').textContent = isSeasonActive ? 'Raised so far' : 'Total Raised';
+                document.getElementById('totalRaisedLabel').textContent = isSeasonActive ? 'Raised so far' : isOver ? 'Together we raised' : 'Total Raised';
                 card.classList.toggle('in-season', isSeasonActive);
-                card.hidden = isSeasonActive && totalRaised <= 0;
+                card.classList.toggle('season-over', isOver);
+                card.hidden = totalRaised <= 0;
+            }
+
+            // Holding card: next December's year, and a goodbye title once
+            // this season is over.
+            function applyHoldingCard(season) {
+                if (season.nextYear) document.getElementById('holdingYear').textContent = season.nextYear;
+                if (season.phase === 'post') document.getElementById('holdingTitle').textContent = 'See you next Christmas!';
             }
 
             var params = new URLSearchParams(window.location.search);
@@ -498,9 +553,11 @@
             fetch(url)
                 .then(function(res) { return res.json(); })
                 .then(function(status) {
-                    var isSeasonActive = !!(status && status.season && status.season.active);
+                    var season = (status && status.season) || {};
+                    var isSeasonActive = !!season.active;
                     applySeasonVisibility(isSeasonActive);
-                    applyTotalRaised(status && status.totalRaised, isSeasonActive);
+                    applyTotalRaised(status && status.totalRaised, season);
+                    applyHoldingCard(season);
                 })
                 .catch(function(err) {
                     console.error('Error fetching site status:', err);
