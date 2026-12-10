@@ -89,6 +89,8 @@ export default async (req, context) => {
       JOIN route_dates rd ON sa.route_date_id = rd.id
       JOIN routes r ON rd.route_id = r.id
       WHERE sa.volunteer_id = ${profile.id}
+        -- My Schedule: current campaign season only (lib/campaign-season.js)
+        AND EXTRACT(YEAR FROM (rd.event_date - INTERVAL '7 months')) = (SELECT MAX(EXTRACT(YEAR FROM (event_date - INTERVAL '7 months'))) FROM route_dates)
       ORDER BY rd.event_date
     `;
 

@@ -1581,7 +1581,7 @@
                 <div class="add-row-form" id="yearSelectorRow" style="margin-bottom: 1rem;">
                     <label for="yearSelect" style="font-weight: bold;">Season year:</label>
                     <select id="yearSelect"></select>
-                    <span style="color:#777; font-size: 0.85rem;">Previous years' routes/streets stay saved — switch years to view or clone from them.</span>
+                    <span style="color:#777; font-size: 0.85rem;">Seasons run Aug–Jul. Previous seasons' nights, streets and takings stay saved — switch season to view or clone from them. The public site only shows the latest season with nights.</span>
                 </div>
                 <div class="add-row-form" id="geocodeStatusRow" style="margin-bottom: 1rem;">
                     <button class="admin-btn small" id="geocodeStreetsBtn" type="button">📍 Geocode streets for nearest-match search</button>
@@ -2660,12 +2660,14 @@
                 var container = document.getElementById('dashboardStats');
                 container.innerHTML = '';
 
+                // This season's nights only (past seasons stay saved).
                 var allDates = [];
+                var thisSeason = currentSeasonYear();
                 adminData.routes.forEach(function(route) {
-                    route.dates.forEach(function(date) { allDates.push(date); });
+                    route.dates.forEach(function(date) { if (date.year === thisSeason) allDates.push(date); });
                 });
 
-                var volunteersWithoutShifts = adminData.volunteers.filter(function(v) { return v.shifts.length === 0; }).length;
+                var volunteersWithoutShifts = adminData.volunteers.filter(function(v) { return seasonShifts(v).length === 0; }).length;
                 // Cash for this campaign season (1 Aug - 31 Jul), to match the Takings tab.
                 var nowLondon = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
                 var seasonStartYear = parseInt(nowLondon.slice(5, 7), 10) >= 8 ? parseInt(nowLondon.slice(0, 4), 10) : parseInt(nowLondon.slice(0, 4), 10) - 1;
@@ -2738,23 +2740,39 @@
 
             var selectedYear = null;
 
-            function currentCalendarYear() {
-                return new Date().getFullYear();
+            // Campaign seasons run 1 Aug - 31 Jul, named by the starting year
+            // (netlify/lib/campaign-season.js). Past seasons' nights stay
+            // saved for year-on-year comparison; admin views default to the
+            // season we're in now, matching the Takings tab.
+            function seasonOfDate(iso) {
+                var y = parseInt(String(iso).slice(0, 4), 10), m = parseInt(String(iso).slice(5, 7), 10);
+                return m >= 8 ? y : y - 1;
+            }
+
+            function currentSeasonYear() {
+                return seasonOfDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }));
+            }
+
+            // A volunteer's shifts in the current season (counts, filters,
+            // "without shifts"); older seasons are listed separately.
+            function seasonShifts(v) {
+                var season = currentSeasonYear();
+                return (v.shifts || []).filter(function(sh) { return seasonOfDate(sh.eventDate) === season; });
             }
 
             function populateYearSelector() {
                 var select = document.getElementById('yearSelect');
-                var years = Array.from(new Set(adminData.years.concat([currentCalendarYear()]))).sort();
+                var years = Array.from(new Set(adminData.years.concat([currentSeasonYear()]))).sort();
                 if (selectedYear == null) {
-                    selectedYear = years.indexOf(currentCalendarYear()) !== -1
-                        ? currentCalendarYear()
+                    selectedYear = years.indexOf(currentSeasonYear()) !== -1
+                        ? currentSeasonYear()
                         : years[years.length - 1];
                 }
                 select.innerHTML = '';
                 years.forEach(function(y) {
                     var opt = document.createElement('option');
                     opt.value = y;
-                    opt.textContent = y;
+                    opt.textContent = y + ' season';
                     if (y === selectedYear) opt.selected = true;
                     select.appendChild(opt);
                 });
@@ -4660,10 +4678,13 @@
 
             // ---- Volunteer Shifts ----
 
+            // Nights a volunteer can be assigned to: this season's and later.
             function flattenRouteDates() {
                 var out = [];
+                var thisSeason = currentSeasonYear();
                 adminData.routes.forEach(function(route) {
                     route.dates.forEach(function(date) {
+                        if (date.year < thisSeason) return;
                         out.push({ id: date.id, label: route.name + (route.internalName ? ' (' + route.internalName + ')' : '') + ' — ' + formatDateLabel(date.eventDate) });
                     });
                 });
@@ -4733,7 +4754,7 @@
                 ['all', 'All', function() { return true; }],
                 ['roles', 'Has a role', function(v) { var q = v.qualifiedRoles || {}; return !!(q.santa || q.safetyWalker || q.driver || v.mailboxAccess); }],
                 ['guests', 'Guests', function(v) { return !!v.isGuest; }],
-                ['noshifts', 'No shifts', function(v) { return !v.shifts.length; }]
+                ['noshifts', 'No shifts', function(v) { return !seasonShifts(v).length; }]
             ];
             var volunteerModalState = null; // { id, mode }
             var openVolunteerMenu = null;
@@ -4801,7 +4822,7 @@
                 if (!container) return;
                 container.innerHTML = '';
 
-                // Current season = the latest year with any nights.
+                // Current season = the latest Aug-Jul season with any nights.
                 var nights = [];
                 var latestYear = null;
                 adminData.routes.forEach(function(route) {
@@ -5035,8 +5056,8 @@
                     });
                     list.sort(function(a, b) {
                         var byName = volunteerDisplayName(a).localeCompare(volunteerDisplayName(b), 'en', { sensitivity: 'base' });
-                        if (volunteerSort === 'most') return (b.shifts.length - a.shifts.length) || byName;
-                        if (volunteerSort === 'fewest') return (a.shifts.length - b.shifts.length) || byName;
+                        if (volunteerSort === 'most') return (seasonShifts(b).length - seasonShifts(a).length) || byName;
+                        if (volunteerSort === 'fewest') return (seasonShifts(a).length - seasonShifts(b).length) || byName;
                         return byName;
                     });
                     var filtered = term || volunteerFilter !== 'all';
@@ -5120,9 +5141,10 @@
                 var shiftsTd = document.createElement('td');
                 shiftsTd.className = 'col-shifts';
                 var count = document.createElement('span');
-                count.className = 'vol-shift-count' + (vol.shifts.length ? '' : ' zero');
-                count.textContent = vol.shifts.length;
-                count.title = vol.shifts.length + ' shift' + (vol.shifts.length === 1 ? '' : 's') + ' signed up';
+                var nShifts = seasonShifts(vol).length;
+                count.className = 'vol-shift-count' + (nShifts ? '' : ' zero');
+                count.textContent = nShifts;
+                count.title = nShifts + ' shift' + (nShifts === 1 ? '' : 's') + ' signed up this season';
                 shiftsTd.appendChild(count);
                 tr.appendChild(shiftsTd);
 
@@ -5298,17 +5320,18 @@
 
                     var h = document.createElement('div');
                     h.className = 'vol-modal-heading';
-                    h.textContent = 'Shifts (' + vol.shifts.length + ')';
+                    var thisSeasonShifts = seasonShifts(vol);
+                    h.textContent = 'Shifts this season (' + thisSeasonShifts.length + ')';
                     body.appendChild(h);
-                    if (!vol.shifts.length) {
+                    if (!thisSeasonShifts.length) {
                         var p = document.createElement('p');
                         p.style.cssText = 'color:var(--ink-soft); font-size:0.9rem; margin:0.25rem 0 0.5rem;';
-                        p.textContent = 'Not signed up for any shifts yet.';
+                        p.textContent = 'Not signed up for any shifts this season yet.';
                         body.appendChild(p);
                     } else {
                         var ul = document.createElement('ul');
                         ul.className = 'vol-detail-shifts';
-                        vol.shifts.slice().sort(function(a, b) {
+                        thisSeasonShifts.slice().sort(function(a, b) {
                             return String(a.eventDate).localeCompare(String(b.eventDate));
                         }).forEach(function(shift) {
                             var li = document.createElement('li');
@@ -5335,6 +5358,21 @@
                             ul.appendChild(li);
                         });
                         body.appendChild(ul);
+                    }
+                    // Earlier seasons: a count per season, for comparison.
+                    var earlier = {};
+                    (vol.shifts || []).forEach(function(sh) {
+                        var yr = seasonOfDate(sh.eventDate);
+                        if (yr !== currentSeasonYear()) earlier[yr] = (earlier[yr] || 0) + 1;
+                    });
+                    var earlierYears = Object.keys(earlier).sort().reverse();
+                    if (earlierYears.length) {
+                        var past = document.createElement('p');
+                        past.style.cssText = 'color:var(--ink-soft); font-size:0.85rem; margin:0.25rem 0 0.5rem;';
+                        past.textContent = 'Earlier seasons: ' + earlierYears.map(function(yr) {
+                            return yr + ' \u00d7' + earlier[yr];
+                        }).join(' · ');
+                        body.appendChild(past);
                     }
                     footerBtn('📅 Assign shift', 'secondary', function() { openVolunteerModal(vol.id, 'shift'); });
                     footerBtn('Close', '', closeVolunteerModal);

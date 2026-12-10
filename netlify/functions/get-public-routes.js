@@ -5,8 +5,8 @@
 // turn-by-turn directions (and any volunteer notes in them, e.g.
 // "HOLD ...") stay login-gated in get-route-track.js.
 //
-// "Current season" = the latest year that has any route_dates, matching
-// get-site-status.js's Total Raised logic. Lines are simplified
+// "Current season" = the latest Aug-Jul campaign season that has any
+// route_dates (lib/campaign-season.js), matching get-site-status.js. Lines are simplified
 // (Douglas-Peucker, ~4m) and rounded to 5dp (~1m) to keep the payload
 // small for mobile.
 
@@ -63,7 +63,7 @@ export default async () => {
       FROM route_dates rd
       JOIN routes r ON r.id = rd.route_id
       WHERE rd.route_track IS NOT NULL
-        AND EXTRACT(YEAR FROM rd.event_date) = (SELECT MAX(EXTRACT(YEAR FROM event_date)) FROM route_dates)
+        AND EXTRACT(YEAR FROM (rd.event_date - INTERVAL '7 months')) = (SELECT MAX(EXTRACT(YEAR FROM (event_date - INTERVAL '7 months'))) FROM route_dates)
       ORDER BY rd.event_date, r.display_order NULLS LAST, r.name
     `;
 

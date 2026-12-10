@@ -7,6 +7,7 @@
 // Requires a logged-in Identity user with the 'admin' role (set via
 // app_metadata.roles in the Netlify dashboard).
 
+import { campaignSeasonOf } from '../lib/campaign-season.js';
 import { getUser } from '@netlify/identity';
 import { getDatabase } from '@netlify/database';
 import { findInactiveVolunteers } from '../lib/volunteer-retention.js';
@@ -93,7 +94,7 @@ export default async (req, context) => {
       (datesByRoute[d.route_id] = datesByRoute[d.route_id] || []).push({
         id: d.id,
         eventDate: d.event_date,
-        year: parseInt(d.event_date.slice(0, 4), 10),
+        year: campaignSeasonOf(d.event_date), // Aug-Jul campaign season
         amountCollected: d.amount_collected != null ? Number(d.amount_collected) : null,
         volunteerCapacity: d.volunteer_capacity != null ? Number(d.volunteer_capacity) : null,
         signupCount: signupCountByDate[d.id] || 0,
@@ -119,7 +120,7 @@ export default async (req, context) => {
       });
     }
 
-    const years = Array.from(new Set(dateRows.map((d) => parseInt(d.event_date.slice(0, 4), 10)))).sort();
+    const years = Array.from(new Set(dateRows.map((d) => campaignSeasonOf(d.event_date)))).sort();
 
     const routes = routeRows.map((r) => ({
       id: r.id,

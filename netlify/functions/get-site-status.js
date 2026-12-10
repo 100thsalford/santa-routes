@@ -15,6 +15,7 @@ import { cacheSecondsFor } from '../lib/site-status-cache.js';
 import { activeAnnouncement } from '../lib/announcement.js';
 import { readSummary } from '../lib/square-takings.js';
 import { pollStore, pollContext, readCurrentPoll, publicPoll } from '../lib/poll.js';
+import { rowsInLatestSeason } from '../lib/campaign-season.js';
 import { seasonPhase, nextSeasonYear, totalVisible, TOTAL_VISIBILITY_KEY } from '../lib/homepage-total.js';
 
 const headers = {
@@ -96,19 +97,17 @@ export default async (req, context) => {
     const todayDate = londonDateString(now);
     const nowTime = londonTimeString(now);
 
-    const [settingsRows, routeDateRows, totalRaisedRows] = await Promise.all([
+    const [settingsRows, allRouteDateRows] = await Promise.all([
       db.sql`SELECT key, value FROM settings`,
-      db.sql`SELECT to_char(event_date, 'YYYY-MM-DD') AS date, tracking_end_time FROM route_dates ORDER BY event_date`,
-      // "Total Raised" (cash part; Square is added below) always reflects
-      // the most recent season that has any dates entered -- so it shows last year's final total right up
-      // until this year's dates are added, then switches over to this
-      // year's (initially zero, then growing as nights are recorded).
-      db.sql`
-        SELECT COALESCE(SUM(amount_collected), 0) AS total, MAX(EXTRACT(YEAR FROM event_date)) AS year
-        FROM route_dates
-        WHERE EXTRACT(YEAR FROM event_date) = (SELECT MAX(EXTRACT(YEAR FROM event_date)) FROM route_dates)
-      `
+      db.sql`SELECT to_char(event_date, 'YYYY-MM-DD') AS date, tracking_end_time, amount_collected FROM route_dates ORDER BY event_date`
     ]);
+    // Only the current campaign season (lib/campaign-season.js: the latest
+    // Aug-Jul season with any dates). Past seasons stay in the database for
+    // year-on-year comparison but never affect the public site. "Total
+    // Raised" (cash part; Square is added below) is that season's too -- so
+    // it shows last year's final total right up until this year's first
+    // date is added, then switches over (initially zero, then growing).
+    const { season: seasonYear, rows: routeDateRows } = rowsInLatestSeason(allRouteDateRows, (r) => r.date);
 
     const settings = {};
     for (const row of settingsRows) settings[row.key] = row.value;
@@ -173,9 +172,8 @@ export default async (req, context) => {
       ]
     );
 
-    const totalRaisedRow = totalRaisedRows[0];
-    const cashRaised = totalRaisedRow ? Number(totalRaisedRow.total) : 0;
-    const totalRaisedYear = totalRaisedRow && totalRaisedRow.year != null ? Number(totalRaisedRow.year) : null;
+    const cashRaised = routeDateRows.reduce((sum, r) => sum + (r.amount_collected != null ? Number(r.amount_collected) : 0), 0);
+    const totalRaisedYear = seasonYear;
     // Plus that season's Square card + online donations, synced into Blobs
     // by sync-square-takings.js (which purges this cache when it changes).
     // A Square/Blobs hiccup just means the cash-only figure for now.

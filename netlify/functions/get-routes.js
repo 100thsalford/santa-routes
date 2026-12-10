@@ -43,6 +43,9 @@ export default async (req, context) => {
       FROM streets s
       JOIN route_dates rd ON s.route_date_id = rd.id
       JOIN routes r ON rd.route_id = r.id
+      -- Current campaign season only (lib/campaign-season.js); past
+      -- seasons stay in the database for year-on-year comparison.
+      WHERE EXTRACT(YEAR FROM (rd.event_date - INTERVAL '7 months')) = (SELECT MAX(EXTRACT(YEAR FROM (event_date - INTERVAL '7 months'))) FROM route_dates)
       ORDER BY rd.event_date, r.display_order NULLS LAST, r.name, s.sequence
     `;
 
